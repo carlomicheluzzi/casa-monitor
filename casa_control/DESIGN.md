@@ -1,0 +1,50 @@
+# Casa Control · pannello 10 pollici
+
+Progetto distinto da CasaMonitor, branch `codex/casa-control-10`. Target iniziale: browser locale sul Mac, landscape 1280×800 e 1024×600, con adattamento a 1920×1200 e telefono. Il backend locale diventa trasferibile a un computer Linux con display touch; il modello hardware verrà scelto dopo il collaudo, senza presumere che l'ESP32 possa sostituire il controller multi-protocollo.
+
+## Riferimento vincolante e ricerca
+
+Dominante: dashboard CasaMonitor già approvata, `../DESIGN.md`, `../web/style.css` e fotografia IMG_3491.JPG. Preservare sfondo #0e1216, superfici #171d23, testo #f2f5f7, secondario #a6b2bd, azione #69b5ff, regolare #71e1b0, preavviso #ffcd70, allarme #ff8282. Sans di sistema, numeri tabulari, angoli 16px, controlli touch almeno 48px. Nessuna fotografia o pianta inventata: le stanze sono una mappa funzionale, non una planimetria.
+
+Ricerca Refero effettivamente svolta: tre ricerche di stili (strumenti scuri, casa/energia, Linear), ricerca di schermate casa e di flussi temperatura. I risultati generici di flusso riguardavano editor fotografici e non sono stati usati. Letti gli stili [Linear](https://linear.app) («instruments after midnight», 3affd07f-e21e-46a4-8aee-26accba689a6), [DigitalOcean](https://digitalocean.com) («luminous systems terrain», 6e2390c7-27ac-4228-8bd5-68a2741064fe), e i dettagli della schermata [Mercury Insights](https://refero.design/pages/ada46fa4-e23c-4528-8775-8ac97d4682ea). Palette, pill da marketing, scenografie e gradienti di quelle fonti non sostituiscono il design esistente.
+
+| Decisione | Fonte | Applicazione |
+|---|---|---|
+| Grafite, blu azioni, verde/ambra/rosso con testo | CasaMonitor, richiesta utente | Continuità, nessuna nuova palette |
+| Navigazione laterale compatta, header e contenuto con gerarchia | Mercury Insights | Home, stanze, clima, energia, dispositivi, impostazioni |
+| Superfici sobrie con bordi fini e numeri in evidenza | Linear, applicati entro i token CasaMonitor | Nessuna hero da marketing; leggibilità a distanza |
+| Indicatore energetico lineare e schematico | CasaMonitor e DigitalOcean: grafica tecnica funzionale | Soglia, margine e quattro circuiti, senza doppi conteggi |
+| Grande temperatura e pulsanti +/− con invio esplicito | Screenshot Tado utente; craft-details Refero | Cambiare una cifra non invia comandi finché non si conferma |
+| Dati assenti distinti da spento/zero | Regole CasaMonitor | Stato attuale solo se fresco; ultimo dato consultabile |
+| Collegamenti alle stanze anche senza dispositivi | Inventario utente | Camera piccola e bagno Gloria presenti, stato non disponibile |
+
+## Schermate e comportamento
+
+- Home: totale energia, luci accese su punti luce verificati, temperatura dal sensore ambiente del soggiorno, otto stanze principali e sezione per associazioni incomplete.
+- Stanze/dettaglio: luci con stato e comando confermato, dimmer, sensori e singole valvole, prese; tapparelle visibili ma comandi disabilitati fino a verificare direzione e interblocco dei DUALR2.
+- Clima: sensore ambiente distinto dalle temperature delle teste; setpoint per singolo dispositivo, senza fingere di replicare le programmazioni Tado o di scrivere su tre valvole contemporaneamente.
+- Energia: solo somma dei quattro canali EM, soglia e margine configurabili, andamento reale della sessione e dati incompleti espliciti. Nessuna ripartizione fittizia del consumo per stanza.
+- Dispositivi: filtro marca/stanza/stato, informazioni tecniche e associazione stanza, accesso agli elementi da associare.
+- Impostazioni: rete del Mac e stato LAN, soglie/audio/standby, integrazioni, inventario e versione del secondo progetto. Nessuna scrittura ai parametri di rete di macOS o al firmware del monitor originale.
+
+## Architettura e autorizzazione
+
+Un server aiohttp su 127.0.0.1:8780 serve solo asset consentiti e API proprie. Comandi limitati agli ID del catalogo e alle capacità dei dispositivi. Controllo Host/Origin e token per le mutazioni. Le risposte non contengono chiavi, password, codici HomeKit/Matter, indirizzi interni delle cartelle private. Il server non usa account cloud per le letture domestiche. Nessun comando automatico all'avvio, negli aggiornamenti o nei test visuali.
+
+BTicino: HomeKit IP persistente, seriale riconfermato prima dei comandi. Sonoff: mDNS cifrato, chiave specifica per ID, scritture singolo relè e conferma tramite lettura; nessun replay automatico. Tado: processo Matter.js persistente con la fabric già abbinata, identità del nodo verificata e getters freschi; scritture termostato esplicite e validate. Shelly EM: GET /shelly e /status in LAN, identità e canali verificati, relè mai azionati.
+
+Stati per provider indipendenti, timeout, errori ripristinabili, nessun errore sostituito con zero. Le assegnazioni del secondo progetto si salvano in `.local/casa-control/`, separatamente dalle impostazioni del monitor originale. Storico SQLite locale alimentato solo da campioni validi. Cache iniziale storica riconoscibile, mai comandi abilitati sulla sola cache.
+
+## Verifica prevista
+
+Test di validazione dei comandi, seriale/ID vincolati, dati scaduti, somma EM incompleta, ereditarietà stanze, isolamento settings/credenziali, API e protezione richieste. Collaudo browser in sola lettura a 1280×800, 1024×600 e 390×844; navigazione, moduli, standby/risveglio, nessuna scrittura a luci o clima per verificare la UI.
+
+## Esito del collaudo · 28 novembre 2026
+
+- 41 test Python passati, inclusi i test del monitor originale e 11 casi del secondo progetto. Verificate origini/token delle API, accesso ai soli asset consentiti, nessun replay dopo timeout, blocco dei comandi dei motori, validazione delle temperature, allarme mantenuto con dati mancanti, stato Sonoff vecchio distinto dalla raggiungibilità dell'endpoint e isolamento dei file del primo progetto.
+- Browser Chrome: 21 combinazioni pagina/viewport (Home, Stanze, Clima, Energia, Dispositivi, Impostazioni, stanza Soggiorno a 1280×800, 1024×600 e 390×844), nessun overflow orizzontale o errore JavaScript. Home interamente nel viewport a 1280×800 e 1024×600; telefono scorrevole in verticale.
+- Stanza rifinita dopo l'ispezione visiva: riepilogo ambiente e schede separate Luci/prese, Clima e Tapparelle, così le quattro unità Tado del soggiorno non creano una colonna lunga fuori dallo schermo.
+- Moduli temperatura/luminosità verificati come bozze senza applicarle; preferenze non perse durante il polling e non salvate toccando il solo switch. Standby e primo tap di risveglio verificati. Zero richieste ai comandi dei dispositivi durante il collaudo browser.
+- Prova LAN distinta dai test: BTicino, Sonoff, Tado e Shelly online; sette letture Tado aggiornate, quattro canali EM validi. Per i MINI Sonoff originali resta la distinzione esplicita tra stato mDNS non rinnovato e endpoint raggiungibile; non è stata mascherata con una falsa lettura fresca.
+- Screenshot e report privati in `.local/casa-control/`: `home-final.png`, `room-1280.png`, `energy-1280.png`, `network-1280.png`, `browser-qa.json` e varianti tablet/telefono. Sono render della UI con dati locali reali, non prove di azionamento delle luci o del riscaldamento.
+- Conferme dell'utente applicate: tre luci BTicino della camera in Camera grande; Sonoff Led in Soggiorno; Sonoff Tapparella camera in Camera grande. Corridoio e Ingresso restano senza zona elettrica inventata.

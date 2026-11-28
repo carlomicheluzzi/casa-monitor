@@ -1,0 +1,318 @@
+"""Local-only providers. Starting/polling never sends actuator writes."""
+import asyncio
+import ipaddress
+import json
+import logging
+from pathlib import Path
+import shutil
+import time
+
+import aiohttp
+from .model import ROOT, number, read_json, write_json
+
+
+def lan_address(host):
+    ip = ipaddress.ip_address(host)
+    if not ip.is_private or ip.is_loopback or ip.is_unspecified or ip.is_multicast or ':' in host:
+        raise ValueError('Endpoint LAN non valido')
+    return str(ip)
+
+
+async def bounded_json(response):
+    body = await response.content.read(1_000_001)
+    if response.status != 200 or len(body) > 1_000_000:
+        raise ValueError('Risposta locale non valida')
+    return json.loads(body)
+
+
+class Providers:
+    def __init__(self, home):
+        self.home = home
+        self.session = None
+        self.tasks = []
+        self.bt_lock = asyncio.Lock()
+        self.bt_pairing = None
+        self.bt_verified = set()
+        self.son_locks = {}
+        self.son_endpoints = {}
+        self.son_sequences = {}
+        self.matter = None
+        self.pending = {}
+        self.request_id = 0
+        self.closing = False
+        self.shelly_hosts = read_json(home.data/'shelly-hosts.json', {})
+        self.bt_needs_discovery = False
+
+    async def start(self):
+        logging.disable(logging.CRITICAL)
+        self.session = aiohttp.ClientSession(trust_env=False, timeout=aiohttp.ClientTimeout(total=7))
+        self.son_keys = {d['deviceid']: d for d in read_json(self.home.private/'sonoff/device-keys.json', {}).get('devices', [])}
+        from sonoff_probe import provider_modules
+        _, self.son_module = provider_modules()
+        for brand, interval, poll in [('Shelly', 4, self.shelly_poll), ('BTicino', 5, self.bticino_poll),
+                                      ('Sonoff', 15, self.sonoff_poll)]:
+            self.tasks.append(asyncio.create_task(self.loop(brand, interval, poll)))
+        self.tasks.append(asyncio.create_task(self.start_matter()))
+
+    async def loop(self, brand, interval, poll):
+        while not self.closing:
+            try:
+                await poll()
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                self.home.provider(brand, False)
+                for d in self.home.devices.values():
+                    if d['brand'] == brand: self.home.fail(d['id'])
+            await asyncio.sleep(interval)
+
+    async def shelly_poll(self):
+        async def one(serial):
+            group = [d for d in self.home.devices.values() if d['brand'] == 'Shelly' and d['serial'] == serial]
+            try:
+                if serial not in self.shelly_hosts:
+                    from lan_inventory import addresses
+                    found = await asyncio.to_thread(addresses, f'shellyem-{serial.upper()}.local.')
+                    self.shelly_hosts[serial] = next(lan_address(a) for a in found if ':' not in a)
+                host = lan_address(self.shelly_hosts[serial])
+                async with self.session.get(f'http://{host}/shelly', allow_redirects=False) as response:
+                    identity = await bounded_json(response)
+                if identity.get('mac', '').lower() != serial or identity.get('type') != 'SHEM':
+                    raise ValueError('Identità misuratore inattesa')
+                write_json(self.home.data/'shelly-hosts.json', self.shelly_hosts)
+                async with self.session.get(f'http://{host}/status', allow_redirects=False) as response:
+                    status = await bounded_json(response)
+                for d in group:
+                    ch = status['emeters'][d['channel']]
+                    if ch.get('is_valid') is not True or not number(ch.get('power')):
+                        self.home.fail(d['id'], 'Misura non valida')
+                        continue
+                    self.home.update(d['id'], {'power_w': ch['power'], 'energy_kwh': ch['total']/1000 if number(ch.get('total')) else None,
+                                               'voltage_v': ch.get('voltage')})
+                return True
+            except Exception:
+                self.shelly_hosts.pop(serial, None)
+                for d in group: self.home.fail(d['id'])
+                return False
+        results = await asyncio.gather(*(one(serial) for serial in {d['serial'] for d in self.home.devices.values() if d['brand'] == 'Shelly'}))
+        self.home.provider('Shelly', bool(results) and all(results), None if all(results) else 'Uno o più misuratori non rispondono in LAN')
+        self.home.record_energy()
+
+    async def bt_connect(self):
+        from aiohomekit.characteristic_cache import CharacteristicCacheMemory
+        from aiohomekit.controller.ip.controller import IpController
+        saved = read_json(self.home.private/'bticino/pairing.json', {})
+        if saved.get('gateway_id') != '8a:27:a0:fe:f9:e8': raise ValueError('Gateway non associato')
+        data = dict(saved['pairing'])
+        last = read_json(self.home.private/'bticino/last-readings.json', {})
+        hint = read_json(self.home.data/'bticino-host.json', {'address': last.get('address'), 'port': 5001})
+        if self.bt_needs_discovery:
+            from bticino_probe import gateway_record
+            record = await asyncio.to_thread(gateway_record, saved['gateway_id'])
+            hint = {'address': record['addresses'][0], 'port': record['port']}
+        host = lan_address(hint.get('address', ''))
+        data.update(AccessoryIP=host, AccessoryIPs=[host], AccessoryPort=hint['port'])
+        self.bt_controller = IpController(CharacteristicCacheMemory(), zeroconf_instance=None)
+        self.bt_pairing = self.bt_controller.load_pairing('casa-control', data)
+        accessories = await asyncio.wait_for(self.bt_pairing.list_accessories_and_characteristics(), 15)
+        write_json(self.home.data/'bticino-host.json', hint)
+        self.bt_needs_discovery = False
+        from bticino_probe import short_type
+        self.bt_verified = set()
+        for d in self.home.devices.values():
+            if d['brand'] != 'BTicino': continue
+            a = next((a for a in accessories if a['aid'] == d['aid']), None)
+            if not a: continue
+            serial = [c.get('value') for s in a['services'] if short_type(s['type']) == '3E'
+                      for c in s['characteristics'] if short_type(c['type']) == '30']
+            s = next((s for s in a['services'] if s['iid'] == d['service_iid'] and short_type(s['type']) == '43'), None)
+            on = next((c for c in s['characteristics'] if c['iid'] == 10 and short_type(c['type']) == '25' and 'pw' in c['perms']), None) if s else None
+            if serial == [d['serial']] and on: self.bt_verified.add(d['id'])
+
+    async def bt_read(self):
+        devices = [d for d in self.home.devices.values() if d['brand'] == 'BTicino' and d['id'] in self.bt_verified]
+        paths = [(d['aid'], iid) for d in devices for iid in ([10, 11] if d['kind'] == 'dimmer' else [10])]
+        values = await asyncio.wait_for(self.bt_pairing.get_characteristics(paths), 10)
+        for d in devices:
+            value = values.get((d['aid'], 10), {})
+            if type(value.get('value')) is not bool:
+                self.home.fail(d['id'], 'Stato non disponibile')
+                continue
+            state = {'on': value['value']}
+            if d['kind'] == 'dimmer': state['brightness_percent'] = values.get((d['aid'], 11), {}).get('value')
+            self.home.update(d['id'], state)
+
+    async def bticino_poll(self):
+        async with self.bt_lock:
+            try:
+                if not self.bt_pairing: await self.bt_connect()
+                await self.bt_read()
+                self.home.provider('BTicino', bool(self.bt_verified))
+            except Exception:
+                if self.bt_pairing: await self.bt_pairing.close()
+                self.bt_pairing = None
+                self.bt_needs_discovery = True
+                raise
+
+    async def son_request(self, device, command, data, host):
+        payload = self.son_module.encrypt({'sequence': str(time.time_ns()//1_000_000), 'deviceid': device['deviceid'],
+                                           'selfApikey': '123', 'data': data}, device['devicekey'])
+        async with self.session.post(f'http://{lan_address(host)}:8081/zeroconf/{command}', json=payload,
+                                      headers={'Connection': 'close'}, allow_redirects=False) as response:
+            result = await bounded_json(response)
+        if result.get('iv') and result.get('data'):
+            return result, json.loads(self.son_module.decrypt(result, device['devicekey']))
+        return result, None
+
+    def son_update(self, did, raw):
+        if raw.get('switch') in ('on', 'off'):
+            self.home.update('son-'+did, {'on': raw['switch'] == 'on'})
+        elif isinstance(raw.get('switches'), list):
+            # Raw relays are observations, not a verified shutter position.
+            self.home.update('son-'+did, {'position_percent': None, 'relay_states': raw['switches'], 'configured': False})
+        else:
+            raise ValueError('Stato Sonoff non riconosciuto')
+
+    async def son_read(self, device):
+        did = device['deviceid']
+        async with self.son_locks.setdefault(did, asyncio.Lock()):
+            from sonoff_probe import read_lan
+            result = await read_lan(device, self.son_module.decrypt)
+            if 'state' not in result: raise ValueError('Sonoff non risponde')
+            host = next((a for a in result.get('addresses', []) if ':' not in a), None)
+            self.son_endpoints[did] = lan_address(host)
+            try:
+                response, direct = await self.son_request(device, 'getState', {}, host)
+                if response.get('error') in (0, 404):
+                    # Some original MINIs return 404 for the read command. This
+                    # confirms reachability, not the cached switch value. The UI
+                    # then offers explicit ON/OFF, never a guessed toggle.
+                    self.home.devices['son-'+did]['last_transport_success'] = time.time()
+                if response.get('error') == 0 and isinstance(direct, dict) and ('switch' in direct or 'switches' in direct):
+                    self.son_update(did, direct)
+                    return
+            except Exception:
+                pass
+            # A cached Bonjour record cannot indefinitely renew freshness.
+            seq = result.get('sequence')
+            if did not in self.son_sequences or seq != self.son_sequences[did]:
+                self.son_update(did, result['state'])
+                self.son_sequences[did] = seq
+
+    async def sonoff_poll(self):
+        async def one(device):
+            try:
+                await self.son_read(device)
+                return True
+            except Exception:
+                self.home.fail('son-'+device['deviceid'])
+                return False
+        selected = [d for did, d in self.son_keys.items() if 'son-'+did in self.home.devices]
+        results = await asyncio.gather(*(one(d) for d in selected))
+        self.home.provider('Sonoff', bool(results) and all(results), 'Letture LAN; dati non rinnovati indicati come scaduti')
+
+    async def matter_session(self):
+        try:
+            import fcntl
+            self.matter_lock = (self.home.private/'tado/guided-test.lock').open('a')
+            fcntl.flock(self.matter_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            node = shutil.which('node')
+            if not node: raise ValueError('Node non installato')
+            self.matter = await asyncio.create_subprocess_exec(node, str(ROOT/'casa_control/matter_worker.cjs'),
+                stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+                cwd=ROOT, limit=1_000_000)
+            while line := await self.matter.stdout.readline():
+                try:
+                    message = json.loads(line)
+                except ValueError:
+                    continue
+                if message.get('type') == 'reading':
+                    self.home.update('tado-'+message['node_id'], message['state'])
+                    self.home.provider('Tado', True, 'Matter su Thread · accesso locale')
+                elif message.get('type') == 'offline':
+                    self.home.fail('tado-'+message['node_id'], 'Il dispositivo Matter non risponde')
+                elif message.get('type') == 'reply':
+                    waiter = self.pending.pop(message['request_id'], None)
+                    if waiter and not waiter.done(): waiter.set_result(message)
+            raise ValueError('Controller Matter terminato')
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            self.home.provider('Tado', False, 'Controller Matter non disponibile; controlla il servizio locale')
+            for d in self.home.devices.values():
+                if d['brand'] == 'Tado': self.home.fail(d['id'])
+
+    async def start_matter(self):
+        while not self.closing:
+            try:
+                await self.matter_session()
+            finally:
+                if self.matter and self.matter.returncode is None:
+                    self.matter.terminate()
+                    try: await asyncio.wait_for(self.matter.wait(), 8)
+                    except asyncio.TimeoutError:
+                        self.matter.kill()
+                        await self.matter.wait()
+                if hasattr(self, 'matter_lock'): self.matter_lock.close()
+                for waiter in self.pending.values():
+                    if not waiter.done(): waiter.set_result({'ok': False, 'message': 'Controller in riconnessione; nessun comando verrà ripetuto automaticamente'})
+                self.pending.clear()
+            await asyncio.sleep(15)
+
+    async def command(self, d, command):
+        action, value = command['action'], command['value']
+        if d['brand'] == 'BTicino':
+            async with self.bt_lock:
+                if not self.bt_pairing or d['id'] not in self.bt_verified: raise ValueError('Identità HomeKit non verificata')
+                iid = 10 if action == 'on' else 11
+                reply = await asyncio.wait_for(self.bt_pairing.put_characteristics([(d['aid'], iid, value)]), 10)
+                if any(v.get('status', 0) for v in reply.values()): raise ValueError('Comando rifiutato dal gateway')
+                await self.bt_read()
+            actual = d['state'].get('on' if action == 'on' else 'brightness_percent')
+            if actual != value: raise ValueError('Comando inviato, ma lo stato richiesto non è stato confermato')
+        elif d['brand'] == 'Sonoff':
+            device = self.son_keys[d['serial']]
+            async with self.son_locks.setdefault(d['serial'], asyncio.Lock()):
+                response, direct = await self.son_request(device, 'switch', {'switch': 'on' if value else 'off'}, self.son_endpoints[d['serial']])
+                if response.get('error') != 0: raise ValueError('Comando Sonoff rifiutato')
+                if direct and direct.get('switch') in ('on', 'off'):
+                    self.son_update(d['serial'], direct)
+                else:
+                    from sonoff_probe import read_lan
+                    after = await read_lan(device, self.son_module.decrypt)
+                    if 'state' not in after: raise ValueError('Comando inviato; conferma locale non disponibile')
+                    if after.get('sequence') == self.son_sequences.get(d['serial']):
+                        raise ValueError('Comando inviato; annuncio aggiornato non ancora ricevuto')
+                    self.son_sequences[d['serial']] = after.get('sequence')
+                    self.son_update(d['serial'], after['state'])
+                if d['state'].get('on') != value: raise ValueError('Comando inviato; stato richiesto non confermato')
+        elif d['brand'] == 'Tado':
+            if not self.matter or self.matter.returncode is not None: raise ValueError('Controller Matter non disponibile')
+            self.request_id += 1
+            rid = self.request_id
+            future = asyncio.get_running_loop().create_future()
+            self.pending[rid] = future
+            message = {'request_id': rid, 'node_id': d['node_id'], 'serial': d['serial'], 'action': action, 'value': value}
+            self.matter.stdin.write((json.dumps(message)+'\n').encode())
+            await self.matter.stdin.drain()
+            try:
+                reply = await asyncio.wait_for(future, 45)
+            finally:
+                self.pending.pop(rid, None)
+            if not reply.get('ok'): raise ValueError(reply.get('message', 'Comando Matter non confermato'))
+        else:
+            raise ValueError('Dispositivo di sola lettura')
+
+    async def close(self):
+        self.closing = True
+        for task in self.tasks: task.cancel()
+        await asyncio.gather(*self.tasks, return_exceptions=True)
+        if self.matter and self.matter.returncode is None:
+            self.matter.terminate()
+            try: await asyncio.wait_for(self.matter.wait(), 10)
+            except asyncio.TimeoutError:
+                self.matter.kill()
+                await self.matter.wait()
+        if self.bt_pairing: await self.bt_pairing.close()
+        if self.session: await self.session.close()
+        if hasattr(self, 'matter_lock'): self.matter_lock.close()

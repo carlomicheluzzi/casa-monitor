@@ -1,0 +1,175 @@
+"""Loopback HTTP application for the independent Casa Control project."""
+import argparse
+import asyncio
+import json
+import platform
+import secrets
+import socket
+import subprocess
+import time
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from aiohttp import web
+from . import VERSION
+from .model import Home, ROOT, DEFAULTS, validate_settings, write_json
+from .adapters import Providers, bounded_json
+
+STATIC = Path(__file__).with_name('static')
+TOKEN = secrets.token_urlsafe(32)
+BRANCH = 'codex/casa-control-10'
+HOME = web.AppKey('home', Home)
+NETWORK = web.AppKey('network', dict)
+PROVIDERS = web.AppKey('providers', Providers)
+
+
+@web.middleware
+async def boundary(request, handler):
+    host = request.host
+    if urlsplit('http://'+host).hostname not in ('localhost', '127.0.0.1', '::1'):
+        raise web.HTTPForbidden(text='Accesso consentito solo dal Mac locale')
+    if request.method not in ('GET', 'HEAD'):
+        if request.headers.get('Origin') not in (None, 'http://'+host):
+            raise web.HTTPForbidden(text='Origine non consentita')
+        if not secrets.compare_digest(request.headers.get('X-Casa-Token', ''), TOKEN):
+            raise web.HTTPForbidden(text='Token di sessione mancante')
+    try:
+        response = await handler(request)
+    except (ValueError, KeyError, TypeError) as exc:
+        # Validation text is controlled by us; library exceptions never reach here.
+        response = web.json_response({'error': str(exc) if isinstance(exc, ValueError) else 'Richiesta non valida'}, status=400)
+    response.headers.update({'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
+        'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"})
+    return response
+
+
+async def payload(request):
+    try:
+        return await request.json()
+    except Exception:
+        raise ValueError('Richiesta JSON non valida') from None
+
+
+async def state(request):
+    home = request.app[HOME]
+    result = home.snapshot()
+    result.update(token=TOKEN, branch=BRANCH)
+    result['network'] = request.app[NETWORK]
+    return web.json_response(result)
+
+
+async def command(request):
+    home = request.app[HOME]
+    value = await payload(request)
+    device = home.validate_command(request.match_info['did'], value)
+    try:
+        await request.app[PROVIDERS].command(device, value)
+    except Exception:
+        # A write is never retried automatically: timeout can mean applied but unconfirmed.
+        home.log(device['name'], value['action'], False)
+        return web.json_response({'error': 'Comando non confermato. Controlla lo stato del dispositivo prima di riprovare.'}, status=502)
+    home.log(device['name'], value['action'], True)
+    return web.json_response({'ok': True, 'message': 'Stato confermato dal dispositivo'})
+
+
+async def settings(request):
+    home = request.app[HOME]
+    value = await payload(request)
+    if not isinstance(value, dict): raise ValueError('Impostazioni non valide')
+    updated = validate_settings(dict(home.settings, **value))
+    write_json(home.data/'settings.json', updated)
+    home.settings = updated
+    return web.json_response({'ok': True})
+
+
+async def assignment(request):
+    home = request.app[HOME]
+    home.assign(request.match_info['did'], await payload(request))
+    return web.json_response({'ok': True})
+
+
+async def room_settings(request):
+    home = request.app[HOME]
+    rid = request.match_info['rid']
+    value = await payload(request)
+    if rid not in {r['id'] for r in home.snapshot()['room_options']} or not isinstance(value, dict) or set(value) != {'zone'} or value['zone'] not in (None, 1, 2) or isinstance(value['zone'], bool):
+        raise ValueError('Zona non valida')
+    home.room_overrides[rid] = value
+    write_json(home.data/'rooms.json', home.room_overrides)
+    return web.json_response({'ok': True})
+
+
+async def network_task(app):
+    from lan_inventory import network
+    while True:
+        try:
+            info = await asyncio.to_thread(network)
+            app[NETWORK].update(status='online', ipv4=info['ipv4'], interface=info['interface'], gateway=info['gateway'],
+                                   hostname=socket.gethostname(), platform=platform.system(), checked_at=time.time())
+        except Exception:
+            app[NETWORK].update(status='offline', message='Nessuna rete locale disponibile')
+        await asyncio.sleep(15)
+
+
+async def network_settings(request):
+    if platform.system() != 'Darwin': raise ValueError('Apri le impostazioni di rete del sistema operativo')
+    process = await asyncio.create_subprocess_exec('/usr/bin/open', 'x-apple.systempreferences:com.apple.Network-Settings.extension',
+                                                  stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+    await process.wait()
+    return web.json_response({'ok': True, 'message': 'Impostazioni di rete macOS aperte'})
+
+
+async def update_check(request):
+    providers = request.app.get(PROVIDERS)
+    if not providers: raise ValueError('Servizio non disponibile')
+    try:
+        async with providers.session.get('https://api.github.com/repos/carlomicheluzzi/casa-monitor/releases?per_page=30',
+                                           headers={'Accept': 'application/vnd.github+json'}, allow_redirects=False) as response:
+            releases = await bounded_json(response)
+        own = [r for r in releases if r.get('tag_name', '').startswith('casa-control-v') and not r.get('draft') and not r.get('prerelease')]
+        return web.json_response({'checked_at': time.time(), 'version': VERSION,
+            'release': {'tag': own[0]['tag_name'], 'url': own[0]['html_url']} if own else None,
+            'message': 'Nessuna release Casa Control pubblicata. Questo pannello usa il branch di sviluppo.' if not own else 'Release Casa Control trovata. Installazione manuale sul Mac.'})
+    except Exception:
+        return web.json_response({'error': 'GitHub non raggiungibile. I collegamenti domestici restano locali.'}, status=502)
+
+
+async def serve(request):
+    name = request.match_info.get('file', 'index.html')
+    if name not in ('index.html', 'app.js', 'style.css', 'manifest.webmanifest'):
+        raise web.HTTPNotFound()
+    return web.FileResponse(STATIC/name)
+
+
+def create_app(home=None, live=True):
+    app = web.Application(middlewares=[boundary], client_max_size=8192)
+    app[HOME] = home or Home()
+    app[NETWORK] = {'status': 'waiting', 'platform': platform.system()}
+    app.add_routes([web.get('/', serve), web.get('/assets/{file}', serve), web.get('/api/state', state),
+                    web.post('/api/devices/{did}/command', command), web.post('/api/devices/{did}/assignment', assignment),
+                    web.post('/api/settings', settings), web.post('/api/rooms/{rid}', room_settings),
+                    web.post('/api/network/open', network_settings), web.post('/api/updates/check', update_check)])
+    async def context(app):
+        if live:
+            providers = Providers(app[HOME])
+            app[PROVIDERS] = providers
+            await providers.start()
+            task = asyncio.create_task(network_task(app))
+        yield
+        if live:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+            await providers.close()
+        app[HOME].history.close()
+    app.cleanup_ctx.append(context)
+    return app
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--port', type=int, default=8780)
+    args = parser.parse_args()
+    web.run_app(create_app(), host='127.0.0.1', port=args.port, access_log=None, print=lambda message: print(f'Casa Control {VERSION} · http://127.0.0.1:{args.port}', flush=True))
+
+
+if __name__ == '__main__': main()

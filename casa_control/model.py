@@ -1,0 +1,232 @@
+"""Catalog, state and validation for Casa Control. No hardware I/O in this module."""
+from copy import deepcopy
+from datetime import datetime, timezone
+import json
+import math
+from pathlib import Path
+import sqlite3
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+PRIVATE = ROOT / '.local'
+DATA = PRIVATE / 'casa-control'
+ROOMS = [
+    ('soggiorno', 'Soggiorno', 'sofa', 1), ('cucina', 'Cucina', 'kitchen', 1),
+    ('bagno-carlo', 'Bagno Carlo', 'bath', 1), ('camera-grande', 'Camera grande', 'bed', 2),
+    ('camera-piccola', 'Camera piccola', 'bed', 2), ('bagno-gloria', 'Bagno Gloria', 'bath', 2),
+    ('corridoio', 'Corridoio', 'door', None), ('ingresso', 'Ingresso', 'door', None),
+    ('camera-da-letto', 'Camera da letto', 'bed', None), ('da-associare', 'Da associare', 'grid', None),
+]
+DEFAULTS = {'limit_w': 4500, 'warning_w': 4000, 'hysteresis_w': 200,
+            'standby_seconds': 120, 'standby_enabled': True, 'audio_enabled': False,
+            'panel_name': 'Casa', 'automatic_shedding': False}
+TTL = {'BTicino': 45, 'Sonoff': 60, 'Tado': 300, 'Shelly': 15}
+
+
+def read_json(path, default):
+    try:
+        return json.loads(Path(path).read_text())
+    except (OSError, ValueError):
+        return deepcopy(default)
+
+
+def write_json(path, value):
+    from sonoff_probe import save_private
+    save_private(Path(path), value)
+
+
+def number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def validate_settings(value):
+    if not isinstance(value, dict) or set(value) - set(DEFAULTS):
+        raise ValueError('Impostazione non riconosciuta')
+    result = dict(DEFAULTS, **value)
+    for key, low, high in [('limit_w', 500, 20000), ('warning_w', 100, 20000),
+                           ('hysteresis_w', 50, 2000), ('standby_seconds', 30, 3600)]:
+        if not number(result[key]) or not low <= result[key] <= high:
+            raise ValueError('Valore non valido: ' + key)
+    if not 0 < result['warning_w'] < result['limit_w'] or result['hysteresis_w'] >= result['limit_w']:
+        raise ValueError('Il preavviso deve precedere il limite')
+    for key in ['standby_enabled', 'audio_enabled', 'automatic_shedding']:
+        if type(result[key]) is not bool:
+            raise ValueError('Interruttore non valido')
+    if result['automatic_shedding']:
+        raise ValueError('Distacco carichi non disponibile: i relè dedicati non sono associati')
+    if not isinstance(result['panel_name'], str) or not 1 <= len(result['panel_name'].strip()) <= 30:
+        raise ValueError('Nome pannello non valido')
+    result['panel_name'] = result['panel_name'].strip()
+    return result
+
+
+class Home:
+    def __init__(self, private=PRIVATE, data=None):
+        self.private = Path(private)
+        self.data = Path(data) if data else self.private / 'casa-control'
+        self.data.mkdir(parents=True, exist_ok=True, mode=0o700)
+        self.settings = validate_settings(read_json(self.data/'settings.json', DEFAULTS))
+        self.assignments = read_json(self.data/'assignments.json', {})
+        self.room_overrides = read_json(self.data/'rooms.json', {})
+        self.devices = {}
+        self.providers = {brand: {'status': 'waiting', 'message': 'Connessione in corso'} for brand in TTL}
+        self.events = []
+        self.alarm_active = False
+        self.history = sqlite3.connect(self.data/'history.sqlite')
+        self.history.execute('CREATE TABLE IF NOT EXISTS energy (at REAL PRIMARY KEY, watts REAL)')
+        self.build_catalog()
+
+    def build_catalog(self):
+        room_map = {name: rid for rid, name, *_ in ROOMS}
+        inventory = read_json(self.private/'home-inventory.json', {})
+        for item in inventory.get('devices', []):
+            brand = item['brand']
+            room = room_map.get(item.get('room'), 'da-associare')
+            if brand == 'BTicino':
+                did = f"bt-{item['aid']}"
+                d = {'id': did, 'brand': brand, 'name': item['name'], 'room': room,
+                     'kind': 'dimmer' if item.get('dimmable') else 'light', 'model': 'Living Now',
+                     'serial': item['serial_number'], 'aid': item['aid'], 'service_iid': item['service_iid']}
+            elif brand == 'Sonoff':
+                did = 'son-' + item['device_id']
+                model = item['model']
+                kind = 'blind' if model == 'DUALR2' else 'socket' if 'presa' in item['name'].lower() else 'light'
+                d = {'id': did, 'brand': brand, 'name': item['name'], 'room': room, 'kind': kind,
+                     'model': model, 'serial': item['device_id']}
+            elif brand == 'Tado':
+                did = 'tado-' + item['node_id']
+                kind = 'sensor' if item['serial_number'].startswith('SU') else 'thermostat'
+                d = {'id': did, 'brand': brand, 'name': 'Sensore ambiente' if kind == 'sensor' else 'Testa termostatica',
+                     'room': room, 'kind': kind, 'model': 'Wireless Temperature Sensor X' if kind == 'sensor' else 'Smart Radiator Thermostat X',
+                     'serial': item['serial_number'], 'node_id': item['node_id']}
+            elif brand == 'Shelly':
+                for ch in item.get('channels', []):
+                    did = f"em-{item['device_id']}-{ch['channel']}"
+                    self.add({'id': did, 'brand': brand, 'name': f"{item['zone']} · {ch['name']}",
+                              'room': 'impianto', 'kind': 'meter', 'model': 'Shelly EM', 'serial': item['device_id'],
+                              'channel': ch['channel'], 'zone': int(item['zone'][-1]), 'circuit': ch['name']})
+                continue
+            else:
+                continue
+            self.add(d)
+
+    def add(self, device):
+        saved = self.assignments.get(device['id'], {})
+        device.update({k: v for k, v in saved.items() if k in ('room', 'name')})
+        device.update(state={}, last_success=None, error=None)
+        self.devices[device['id']] = device
+
+    def update(self, did, state):
+        if did not in self.devices:
+            return
+        d = self.devices[did]
+        d.update(state=state, last_success=time.time(), error=None)
+
+    def fail(self, did, message='Dispositivo non raggiungibile'):
+        if did in self.devices:
+            self.devices[did]['error'] = message
+
+    def provider(self, brand, ok, message=None):
+        self.providers[brand] = {'status': 'online' if ok else 'offline',
+                                 'message': message or ('Collegamento locale attivo' if ok else 'Connessione locale non disponibile'),
+                                 'checked_at': time.time()}
+
+    def available(self, device, now=None):
+        at = device['last_success']
+        return at is not None and not device['error'] and (time.time() if now is None else now) - at < TTL[device['brand']]
+
+    def validate_command(self, did, command):
+        d = self.devices.get(did)
+        if not d or not isinstance(command, dict):
+            raise ValueError('Dispositivo non riconosciuto')
+        transport_live = d['brand'] == 'Sonoff' and time.time() - d.get('last_transport_success', 0) < TTL['Sonoff']
+        if not self.available(d) and not transport_live:
+            raise ValueError('Attendi una lettura locale aggiornata prima di comandare il dispositivo')
+        action, value = command.get('action'), command.get('value')
+        if set(command) != {'action', 'value'}:
+            raise ValueError('Comando non valido')
+        if action == 'on' and d['kind'] in ('light', 'dimmer', 'socket') and type(value) is bool:
+            return d
+        if action == 'brightness' and d['kind'] == 'dimmer' and number(value) and int(value) == value and 1 <= value <= 100:
+            return d
+        if action == 'setpoint' and d['kind'] in ('sensor', 'thermostat') and number(value) and 5 <= value <= 30 and value*2 == round(value*2):
+            return d
+        if action == 'mode' and d['kind'] in ('sensor', 'thermostat') and value in ('heat', 'off'):
+            return d
+        if d['kind'] == 'blind':
+            raise ValueError('Direzione e interblocco della tapparella devono essere verificati prima di abilitare i comandi')
+        raise ValueError('Comando o valore non supportato')
+
+    def assign(self, did, value):
+        d = self.devices.get(did)
+        if not d or d['kind'] == 'meter' or not isinstance(value, dict) or set(value) != {'name', 'room'}:
+            raise ValueError('Associazione non valida')
+        if value['room'] not in {r[0] for r in ROOMS} or not isinstance(value['name'], str) or not 1 <= len(value['name'].strip()) <= 60:
+            raise ValueError('Nome o stanza non validi')
+        self.assignments[did] = {'name': value['name'].strip(), 'room': value['room']}
+        d.update(self.assignments[did])
+        write_json(self.data/'assignments.json', self.assignments)
+
+    def room_zone(self, rid):
+        return self.room_overrides.get(rid, {}).get('zone', next((r[3] for r in ROOMS if r[0] == rid), None))
+
+    def record_energy(self):
+        total = self.energy()['total_w']
+        if total is not None:
+            now = time.time()
+            self.history.execute('INSERT INTO energy VALUES (?,?)', (now, total))
+            self.history.execute('DELETE FROM energy WHERE at < ?', (now-7*86400,))
+            self.history.commit()
+
+    def energy(self):
+        meters = [d for d in self.devices.values() if d['kind'] == 'meter']
+        valid = len(meters) == 4 and all(self.available(d) and number(d['state'].get('power_w')) for d in meters)
+        total = sum(d['state']['power_w'] for d in meters) if valid else None
+        if total is not None:
+            if total > self.settings['limit_w']:
+                self.alarm_active = True
+            elif total <= self.settings['limit_w'] - self.settings['hysteresis_w']:
+                self.alarm_active = False
+        return {'total_w': total, 'complete': valid, 'limit_w': self.settings['limit_w'],
+                'margin_w': self.settings['limit_w'] - total if total is not None else None,
+                'status': 'alarm' if self.alarm_active else 'unknown' if total is None else 'warning' if total >= self.settings['warning_w'] else 'normal'}
+
+    def snapshot(self):
+        now = time.time()
+        devices = []
+        for d in self.devices.values():
+            fresh = self.available(d, now)
+            age = round(now-d['last_success']) if d['last_success'] else None
+            devices.append({**deepcopy(d), 'available': fresh, 'age_s': age,
+                            'status': 'online' if fresh else 'offline' if d['error'] else 'stale' if d['last_success'] else 'waiting',
+                            'controllable': (fresh or d['brand'] == 'Sonoff' and now-d.get('last_transport_success', 0)<TTL['Sonoff']) and d['kind'] not in ('meter', 'blind')})
+        rooms = []
+        for rid, name, icon, _ in ROOMS:
+            members = [d for d in devices if d['room'] == rid]
+            if rid in ('camera-da-letto', 'da-associare') and not members:
+                continue
+            lights = [d for d in members if d['kind'] in ('light', 'dimmer')]
+            fresh = [d for d in lights if d['available']]
+            climate = sorted([d for d in members if d['kind'] in ('sensor', 'thermostat') and d['available']
+                              and number(d['state'].get('temperature_c'))], key=lambda d: d['kind'] != 'sensor')
+            primary = climate[0] if climate else None
+            rooms.append({'id': rid, 'name': name, 'icon': icon, 'zone': self.room_zone(rid),
+                          'device_count': len(members), 'lights_total': len(lights),
+                          'lights_on': sum(d['state'].get('on') is True for d in fresh),
+                          'lights_unknown': len(lights)-len(fresh),
+                          'temperature_c': primary['state']['temperature_c'] if primary else None,
+                          'humidity_percent': primary['state'].get('humidity_percent') if primary else None,
+                          'climate_source': primary['kind'] if primary else None,
+                          'setpoint_c': primary['state'].get('setpoint_c') if primary else None})
+        samples = self.history.execute('SELECT at, watts FROM energy WHERE at >= ? ORDER BY at', (now-1800,)).fetchall()
+        # Bound transfer size while retaining latest sample. Gaps remain gaps, never interpolated.
+        step = max(1, len(samples)//200)
+        sampled = samples[::step]
+        if samples and sampled[-1] != samples[-1]: sampled.append(samples[-1])
+        return {'at': now, 'version': '0.1.0', 'project': 'Casa Control', 'rooms': rooms, 'devices': devices,
+                'providers': self.providers, 'energy': self.energy(), 'settings': self.settings,
+                'history': sampled, 'events': self.events[-20:][::-1], 'room_options': [{'id': r[0], 'name': r[1]} for r in ROOMS]}
+
+    def log(self, name, action, success):
+        self.events.append({'at': time.time(), 'name': name, 'action': action, 'success': success})
+        self.events = self.events[-50:]
