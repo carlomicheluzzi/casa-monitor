@@ -43,9 +43,12 @@ class Providers:
         self.closing = False
         self.shelly_hosts = read_json(home.data/'shelly-hosts.json', {})
         self.bt_needs_discovery = False
+        from .shutters import Shutters
+        self.shutters = Shutters(self)
 
     async def network_changed(self):
         """Refresh transports after a late Wi-Fi connection; never replay writes."""
+        await self.shutters.close()
         for d in self.home.devices.values():
             self.home.fail(d['id'], 'Rete cambiata; riconnessione in corso')
             d.pop('last_transport_success', None)
@@ -197,7 +200,11 @@ class Providers:
             self.home.update('son-'+did, {'on': raw['switch'] == 'on'})
         elif isinstance(raw.get('switches'), list):
             # Raw relays are observations, not a verified shutter position.
-            self.home.update('son-'+did, {'position_percent': None, 'relay_states': raw['switches'], 'configured': False})
+            d = self.home.devices['son-'+did]
+            config = self.home.shutter_config(d)
+            from .shutters import direction
+            self.home.update('son-'+did, {'position_percent': None, 'relay_states': raw['switches'],
+                'configured': bool(config), 'active_direction': direction(raw, config) if config else 'unknown'})
         else:
             raise ValueError('Stato Sonoff non riconosciuto')
 
@@ -310,6 +317,8 @@ class Providers:
             actual = d['state'].get('on' if action == 'on' else 'brightness_percent')
             if actual != value: raise ValueError('Comando inviato, ma lo stato richiesto non è stato confermato')
         elif d['brand'] == 'Sonoff':
+            if d['kind'] == 'blind':
+                return await self.shutters.press(d, value)
             device = self.son_keys[d['serial']]
             async with self.son_locks.setdefault(d['serial'], asyncio.Lock()):
                 response, direct = await self.son_request(device, 'switch', {'switch': 'on' if value else 'off'}, self.son_endpoints[d['serial']])
@@ -344,6 +353,7 @@ class Providers:
 
     async def close(self):
         self.closing = True
+        await self.shutters.close()
         for task in self.tasks: task.cancel()
         await asyncio.gather(*self.tasks, return_exceptions=True)
         if self.matter and self.matter.returncode is None:

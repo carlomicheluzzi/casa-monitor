@@ -153,8 +153,8 @@ def gateway_record(expected_id):
     return matches[0]
 
 
-async def read_sonoff(device, decrypt):
-    if platform.system() == 'Darwin':
+async def read_sonoff(device, decrypt, force_wire=False):
+    if platform.system() == 'Darwin' and not force_wire:
         from sonoff_probe import read_lan
         return await read_lan(device, decrypt)
     from sonoff_probe import safe_state
@@ -177,8 +177,8 @@ async def read_sonoff(device, decrypt):
             'sequence': props.get('seq'), 'received_at': info.get('received_at'), 'state': safe_state(state)}
 
 
-async def refresh_sonoff():
-    if platform.system() == 'Linux':
+async def refresh_sonoff(force_wire=False):
+    if platform.system() == 'Linux' or force_wire:
         await asyncio.to_thread(lambda: discovery().query_sonoff())
         await asyncio.sleep(.35)
 

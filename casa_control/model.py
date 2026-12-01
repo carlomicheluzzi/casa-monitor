@@ -68,6 +68,7 @@ class Home:
         self.settings = validate_settings(read_json(self.data/'settings.json', DEFAULTS))
         self.assignments = read_json(self.data/'assignments.json', {})
         self.room_overrides = read_json(self.data/'rooms.json', {})
+        self.shutter_settings = read_json(self.data/'shutters.json', {})
         self.devices = {}
         self.providers = {brand: {'status': 'waiting', 'message': 'Connessione in corso'} for brand in TTL}
         self.events = []
@@ -135,10 +136,30 @@ class Home:
         at = device['last_success']
         return at is not None and not device['error'] and (time.time() if now is None else now) - at < TTL[device['brand']]
 
+    def shutter_config(self, device):
+        if device.get('brand') != 'Sonoff' or device.get('kind') != 'blind' or device.get('model') != 'DUALR2':
+            return None
+        config = self.shutter_settings.get(device['serial'], {})
+        if not isinstance(config, dict):
+            return None
+        if type(config.get('up')) is not int or type(config.get('down')) is not int:
+            return None
+        if config.get('enabled') is not True or {config['up'], config['down']} != {0, 1}:
+            return None
+        return config
+
     def validate_command(self, did, command):
         d = self.devices.get(did)
         if not d or not isinstance(command, dict):
             raise ValueError('Dispositivo non riconosciuto')
+        if d['kind'] == 'blind':
+            if not self.shutter_config(d):
+                raise ValueError('Comandi tapparella non abilitati')
+            if set(command) != {'action', 'value'} or command.get('action') != 'shutter' or command.get('value') not in ('up', 'down', 'stop'):
+                raise ValueError('Comando tapparella non valido')
+            if command['value'] != 'stop' and not self.available(d):
+                raise ValueError('Stato non aggiornato: puoi solo fermare la tapparella')
+            return d
         transport_live = d['brand'] == 'Sonoff' and time.time() - d.get('last_transport_success', 0) < TTL['Sonoff']
         if not self.available(d) and not transport_live:
             raise ValueError('Attendi una lettura locale aggiornata prima di comandare il dispositivo')
@@ -153,8 +174,6 @@ class Home:
             return d
         if action == 'mode' and d['kind'] in ('sensor', 'thermostat') and value in ('heat', 'off'):
             return d
-        if d['kind'] == 'blind':
-            raise ValueError('Direzione e interblocco della tapparella devono essere verificati prima di abilitare i comandi')
         raise ValueError('Comando o valore non supportato')
 
     def assign(self, did, value):
@@ -197,9 +216,10 @@ class Home:
         for d in self.devices.values():
             fresh = self.available(d, now)
             age = round(now-d['last_success']) if d['last_success'] else None
-            devices.append({**deepcopy(d), 'available': fresh, 'age_s': age,
+            enabled = bool(self.shutter_config(d))
+            devices.append({**deepcopy(d), 'available': fresh, 'age_s': age, 'shutter_enabled': enabled,
                             'status': 'online' if fresh else 'offline' if d['error'] else 'stale' if d['last_success'] else 'waiting',
-                            'controllable': (fresh or d['brand'] == 'Sonoff' and now-d.get('last_transport_success', 0)<TTL['Sonoff']) and d['kind'] not in ('meter', 'blind')})
+                            'controllable': (fresh or d['brand'] == 'Sonoff' and now-d.get('last_transport_success', 0)<TTL['Sonoff']) and d['kind'] != 'meter' and (d['kind'] != 'blind' or enabled)})
         rooms = []
         for rid, name, icon, _ in ROOMS:
             members = [d for d in devices if d['room'] == rid]
