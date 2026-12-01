@@ -1,0 +1,222 @@
+{
+  "revision": "V3",
+  "models": [
+    {
+      "part": "body",
+      "dimensions_mm": [
+        300.0,
+        219.0,
+        106.0
+      ],
+      "triangles": 5096,
+      "nonmanifold_edges": 0,
+      "volume_cm3": 571.1
+    },
+    {
+      "part": "back",
+      "dimensions_mm": [
+        293.2,
+        212.2,
+        55.0
+      ],
+      "triangles": 8376,
+      "nonmanifold_edges": 0,
+      "volume_cm3": 207.86
+    },
+    {
+      "part": "rail",
+      "dimensions_mm": [
+        270.0,
+        12.0,
+        3.0
+      ],
+      "triangles": 500,
+      "nonmanifold_edges": 0,
+      "volume_cm3": 9.64
+    },
+    {
+      "part": "power_tray",
+      "dimensions_mm": [
+        212.0,
+        50.0,
+        3.0
+      ],
+      "triangles": 4888,
+      "nonmanifold_edges": 0,
+      "volume_cm3": 25.14
+    },
+    {
+      "part": "fit_coupon",
+      "dimensions_mm": [
+        40.0,
+        36.0,
+        14.0
+      ],
+      "triangles": 528,
+      "nonmanifold_edges": 0,
+      "volume_cm3": 6.39
+    },
+    {
+      "part": "keyhole_coupon",
+      "dimensions_mm": [
+        36.0,
+        42.0,
+        6.0
+      ],
+      "triangles": 400,
+      "nonmanifold_edges": 0,
+      "volume_cm3": 8.3
+    }
+  ],
+  "plate_count": 2,
+  "object_count": 7,
+  "printer": "Bambu Lab H2D, singolo ugello 325x320x325",
+  "placement": [
+    {
+      "part": "Corpo 300x219x106 / bordo uniforme 39 mm",
+      "plate": 1,
+      "bounds_with_8mm_brim": [
+        [
+          87.5,
+          2.0
+        ],
+        [
+          322.5,
+          318.0
+        ]
+      ]
+    },
+    {
+      "part": "Fondo con asole e supporti vassoio",
+      "plate": 2,
+      "bounds_with_8mm_brim": [
+        [
+          85.9,
+          5.400000000000006
+        ],
+        [
+          314.1,
+          314.6
+        ]
+      ]
+    },
+    {
+      "part": "Traversa fermadisplay 1",
+      "plate": 1,
+      "bounds_with_8mm_brim": [
+        [
+          11.0,
+          17.0
+        ],
+        [
+          39.0,
+          303.0
+        ]
+      ]
+    },
+    {
+      "part": "Traversa fermadisplay 2",
+      "plate": 1,
+      "bounds_with_8mm_brim": [
+        [
+          48.0,
+          17.0
+        ],
+        [
+          76.0,
+          303.0
+        ]
+      ]
+    },
+    {
+      "part": "Vassoio alimentatore e presa regolabile",
+      "plate": 2,
+      "bounds_with_8mm_brim": [
+        [
+          7.0,
+          46.0
+        ],
+        [
+          73.0,
+          274.0
+        ]
+      ]
+    },
+    {
+      "part": "Provino incastro display e inserto M3",
+      "plate": 2,
+      "bounds_with_8mm_brim": [
+        [
+          172.0,
+          94.0
+        ],
+        [
+          228.0,
+          146.0
+        ]
+      ]
+    },
+    {
+      "part": "Provino asola di sospensione",
+      "plate": 2,
+      "bounds_with_8mm_brim": [
+        [
+          174.0,
+          151.0
+        ],
+        [
+          226.0,
+          209.0
+        ]
+      ]
+    }
+  ],
+  "power_bay_max_assembly_mm": [
+    180,
+    46,
+    44
+  ],
+  "display_stack_mm": [
+    239,
+    147,
+    30
+  ],
+  "case_mm": [
+    300,
+    219,
+    106
+  ],
+  "front_border_all_sides_mm": 39,
+  "power_tray_removable": true,
+  "power_supply_physical_fit_verified": false,
+  "physical_fit_verified": false,
+  "thermal_verified": false,
+  "sliced": true,
+  "native_3mf": true,
+  "nested_parts": "Only coupons inside rear access opening. Tray separate from frame; no mesh overlap.",
+  "slicer": "Bambu Studio 02.08.02.61",
+  "slicer_return_code": 0,
+  "estimated_filament_g": 792.5,
+  "estimated_time_hours": 28.2,
+  "gcode_included": false,
+  "vent_free_area_each_top_bottom_cm2": 57.6,
+  "display_to_tray_clearance_mm": 13.2,
+  "physical_supply_dimensions_measured": false,
+  "power_supply": "Anker 523 A2039, proposed 5V/3A mode, not a 5A supply",
+  "print_warnings": [],
+  "slicer_log_diagnostics": [
+    "[2026-12-01 23:13:45.859017] [0x00000001f36cac40] [error]   Invalid T command (T1001).",
+    "[2026-12-01 23:13:48.183773] [0x00000001f36cac40] [error]   Invalid T command (T65535).",
+    "[2026-12-01 23:13:48.183943] [0x00000001f36cac40] [error]   Invalid T command (T65279).",
+    "[2026-12-01 23:13:49.943589] [0x0000000171107000] [error]   ZFiller: encounter idx from clip: 267",
+    "[2026-12-01 23:13:50.221838] [0x00000001f36cac40] [error]   Invalid T command (T1001).",
+    "[2026-12-01 23:13:51.215184] [0x00000001f36cac40] [error]   Invalid T command (T65535).",
+    "[2026-12-01 23:13:51.215343] [0x00000001f36cac40] [error]   Invalid T command (T65279)."
+  ],
+  "final_project_reopen_return_code": 0,
+  "preview_checked": true,
+  "manufacturer_recommended_ambient_temperature_c": [
+    0,
+    25
+  ]
+}

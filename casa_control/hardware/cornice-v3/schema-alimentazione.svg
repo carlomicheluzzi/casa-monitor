@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="620" viewBox="0 0 1100 620">
+<rect width="1100" height="620" fill="#fff"/>
+<g font-family="Arial,sans-serif" fill="#15202b" text-anchor="middle">
+<text x="550" y="40" font-size="25" font-weight="bold">Casa Control · collegamenti previsti</text>
+<g fill="#eef3f6" stroke="#456" stroke-width="2"><rect x="35" y="100" width="200" height="95" rx="10"/><rect x="295" y="100" width="220" height="95" rx="10"/><rect x="585" y="100" width="205" height="95" rx="10"/><rect x="120" y="335" width="310" height="95" rx="10"/><rect x="650" y="335" width="310" height="95" rx="10"/></g>
+<text x="135" y="138" font-size="19">Presa a parete</text><text x="135" y="167" font-size="15">esistente</text>
+<text x="405" y="138" font-size="19">Prolunga completa</text><text x="405" y="167" font-size="15">spina bassa + femmina chiusa</text>
+<text x="687" y="138" font-size="19">Anker 523 A2039</text><text x="687" y="167" font-size="15">due uscite USB-C</text>
+<text x="275" y="374" font-size="20">Raspberry Pi 5</text><text x="275" y="402" font-size="15">ingresso alimentazione USB-C</text>
+<text x="805" y="374" font-size="20">Waveshare</text><text x="805" y="402" font-size="15">ingresso Power USB-C</text>
+<g stroke="#243746" stroke-width="3" fill="none"><path d="M235 147H295M515 147H585"/><path d="M655 195V255H275V335M730 195V270H805V335"/></g>
+<text x="417" y="247" font-size="16">USB-C 1 · 5 V, massimo 3 A</text><text x="900" y="255" font-size="16">USB-C 2 · 5 V</text>
+<g stroke="#1675b6" stroke-width="3" fill="none"><path d="M400 430V480H710V430M365 430V520H750V430"/></g>
+<text x="550" y="473" font-size="16" fill="#1675b6">USB-A Raspberry → Touch USB-C display</text>
+<text x="550" y="548" font-size="16" fill="#1675b6">micro-HDMI Raspberry → HDMI display</text>
+<text x="550" y="590" font-size="15" fill="#555">Solo componenti commerciali chiusi. Due uscite collegate e temperature da collaudare prima della chiusura.</text>
+</g></svg>

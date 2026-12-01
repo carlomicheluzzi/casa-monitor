@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="855" viewBox="0 0 360 285">
+<rect width="360" height="285" fill="#fff"/>
+<g font-family="Arial,sans-serif" text-anchor="middle">
+<text x="180" y="10" font-size="6" fill="#111">CASA CONTROL · V3 · BORDO UNIFORME</text>
+<rect x="30" y="30" width="300" height="219" rx="2" fill="#17191c"/>
+<rect x="69" y="69" width="222" height="141" rx="1.5" fill="#cfe5f5"/>
+<text x="180" y="135" font-size="7" fill="#123">Apertura 222 × 141 mm</text>
+<text x="180" y="146" font-size="5" fill="#345">Vetro 239 × 147 mm alloggiato dietro al fronte</text>
+<g fill="#fff" font-size="6"><text x="180" y="52">39</text><text x="180" y="233">39</text><text x="49.5" y="142">39</text><text x="310.5" y="142">39</text></g>
+<g stroke="#111" stroke-width=".4" fill="none"><path d="M30 26V18M330 26V18M30 22H330M26 30H18M26 249H18M22 30V249"/></g>
+<text x="180" y="20" font-size="5" fill="#111">300 mm</text>
+<text x="16" y="140" transform="rotate(-90 16 140)" font-size="5" fill="#111">219 mm</text>
+<text x="180" y="265" font-size="5" fill="#111">Profondità 106 mm + tamponi a parete 5 mm</text>
+<text x="180" y="275" font-size="4" fill="#666">Schema quotato: non è una dima di foratura. Per i fori usare dima-viti-222mm.svg.</text>
+</g></svg>
