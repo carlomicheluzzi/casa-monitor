@@ -1,0 +1,73 @@
+{
+  "models": [
+    {
+      "part": "back",
+      "dimensions_mm": [
+        293.2,
+        203.2,
+        6.0
+      ],
+      "triangles": 4436,
+      "nonmanifold_edges": 0,
+      "volume_cm3": 206.39
+    },
+    {
+      "part": "body",
+      "dimensions_mm": [
+        300.0,
+        210.0,
+        56.0
+      ],
+      "triangles": 3976,
+      "nonmanifold_edges": 0,
+      "volume_cm3": 347.12
+    },
+    {
+      "part": "fit_coupon",
+      "dimensions_mm": [
+        40.0,
+        36.0,
+        14.0
+      ],
+      "triangles": 536,
+      "nonmanifold_edges": 0,
+      "volume_cm3": 6.59
+    },
+    {
+      "part": "keyhole_coupon",
+      "dimensions_mm": [
+        36.0,
+        42.0,
+        6.0
+      ],
+      "triangles": 400,
+      "nonmanifold_edges": 0,
+      "volume_cm3": 8.3
+    },
+    {
+      "part": "rail",
+      "dimensions_mm": [
+        270.0,
+        12.0,
+        3.0
+      ],
+      "triangles": 500,
+      "nonmanifold_edges": 0,
+      "volume_cm3": 9.64
+    }
+  ],
+  "printer": "Bambu Lab H2D, singolo ugello 325x320x325",
+  "native_3mf": true,
+  "sliced": true,
+  "physical_fit_verified": false,
+  "slicer": "Bambu Studio 02.08.02.61",
+  "slicer_return_code": 0,
+  "plate_count": 2,
+  "estimated_filament_g": 551.2,
+  "estimated_time_hours": 17.9,
+  "gcode_included": false,
+  "revision": "V2",
+  "raspberry_mount": "User-confirmed: Raspberry fixed to display using four screws",
+  "raspberry_standoffs_on_back": false,
+  "stack_depth_verified": false
+}
