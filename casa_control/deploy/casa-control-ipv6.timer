@@ -1,0 +1,11 @@
+[Unit]
+Description=Check missing Casa Control LAN IPv6 after network startup
+
+[Timer]
+OnBootSec=25s
+OnUnitInactiveSec=30s
+AccuracySec=2s
+Unit=casa-control-ipv6.service
+
+[Install]
+WantedBy=timers.target

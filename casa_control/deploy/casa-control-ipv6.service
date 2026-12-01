@@ -1,0 +1,14 @@
+[Unit]
+Description=Recover missing LAN IPv6 for Casa Control
+After=NetworkManager.service
+ConditionPathExists=/sys/class/net/wlan0
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh /usr/local/lib/casa-control/network-ipv6.sh wlan0 up
+TimeoutStartSec=10
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_NET_RAW
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes

@@ -52,11 +52,15 @@ Fuori dalla rete domestica il catalogo resta navigabile e gli stati non disponib
 
 Il backend controlla la rete ogni 15 secondi: una connessione Wi-Fi tardiva o un cambio di indirizzo/gateway riavvia la discovery e il controller Matter. Le conferme del vecchio collegamento vengono invalidate; i comandi non vengono ripetuti. Per Tado occorrono anche un indirizzo IPv6 della LAN e le rotte annunciate dai border router Thread: il solo indirizzo IPv4 non basta. Gli annunci Sonoff già memorizzati non rinnovano indefinitamente lo stato visualizzato.
 
-Su questa rete domestica, dopo un riavvio il Raspberry riceve le rotte Thread ma può non ricevere subito il prefisso IPv6 della LAN. Il dispatcher seguente sollecita i normali annunci del router quando `wlan0` si collega senza un indirizzo IPv6 globale; non imposta indirizzi statici. È installato e gestito da root, indipendentemente dal backend, che mantiene `NoNewPrivileges=yes`:
+Su questa rete domestica, dopo un riavvio il Raspberry riceve le rotte Thread ma può non ricevere subito il prefisso IPv6 della LAN. Il servizio seguente sollecita i normali annunci del router quando `wlan0` è connessa senza un indirizzo IPv6 globale; non imposta indirizzi statici. Un timer verifica questa condizione dopo 25 secondi dall'avvio e poi ogni 30 secondi. Se IPv6 è già disponibile non invia richieste. Il servizio è gestito da root, con sola capability `CAP_NET_RAW`; il backend mantiene `NoNewPrivileges=yes`:
 
 ```bash
 sudo apt-get install --no-install-recommends ndisc6
-sudo install -o root -g root -m 755 casa_control/deploy/network_ipv6.sh /etc/NetworkManager/dispatcher.d/90-casa-control-ipv6
+sudo install -d -o root -g root -m 755 /usr/local/lib/casa-control
+sudo install -o root -g root -m 644 casa_control/deploy/network_ipv6.sh /usr/local/lib/casa-control/network-ipv6.sh
+sudo install -o root -g root -m 644 casa_control/deploy/casa-control-ipv6.service casa_control/deploy/casa-control-ipv6.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now casa-control-ipv6.timer
 ```
 
-La richiesta dura al massimo sei secondi. Per rimuoverla basta eliminare `/etc/NetworkManager/dispatcher.d/90-casa-control-ipv6`.
+La richiesta dura al massimo sei secondi. Verifica: `systemctl status casa-control-ipv6.timer casa-control-ipv6.service`. Per disattivarla: `sudo systemctl disable --now casa-control-ipv6.timer`.
