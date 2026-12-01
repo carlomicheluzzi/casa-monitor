@@ -49,3 +49,5 @@ Il server ascolta solo su `127.0.0.1:8780`; per la manutenzione dal Mac usare un
 La risoluzione 1280×800 viene riconosciuta dal display tramite EDID: non sono necessarie modifiche HDMI legacy a `config.txt`. Il touch usa il driver USB del sistema. Lo standby dell'app oscura la pagina e intercetta il primo tap; non è uno spegnimento fisico della retroilluminazione.
 
 Fuori dalla rete domestica il catalogo resta navigabile e gli stati non disponibili non vengono simulati. Il collaudo con luci, valvole e misuratori va eseguito sulla LAN di casa. Prima di scollegare l'alimentazione spegnere Raspberry Pi OS dal sistema o con `sudo poweroff`.
+
+Il backend controlla la rete ogni 15 secondi: una connessione Wi-Fi tardiva o un cambio di indirizzo/gateway riavvia la discovery e il controller Matter. Le conferme del vecchio collegamento vengono invalidate; i comandi non vengono ripetuti. Per Tado occorrono anche un indirizzo IPv6 della LAN e le rotte annunciate dai border router Thread: il solo indirizzo IPv4 non basta. Gli annunci Sonoff già memorizzati non rinnovano indefinitamente lo stato visualizzato.

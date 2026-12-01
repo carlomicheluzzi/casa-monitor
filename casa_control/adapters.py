@@ -43,6 +43,33 @@ class Providers:
         self.shelly_hosts = read_json(home.data/'shelly-hosts.json', {})
         self.bt_needs_discovery = False
 
+    async def network_changed(self):
+        """Refresh transports after a late Wi-Fi connection; never replay writes."""
+        for d in self.home.devices.values():
+            self.home.fail(d['id'], 'Rete cambiata; riconnessione in corso')
+            d.pop('last_transport_success', None)
+        for brand in self.home.providers:
+            self.home.provider(brand, False, 'Rete cambiata; riconnessione in corso')
+        async with self.bt_lock:
+            if self.bt_pairing:
+                try:
+                    await self.bt_pairing.close()
+                except Exception:
+                    pass  # The old network may already have disappeared.
+            self.bt_pairing = None
+            self.bt_verified.clear()
+            self.bt_needs_discovery = True
+        self.son_endpoints.clear()
+        # A cached announcement from the old connection is not a fresh reading.
+        from .lan import close
+        await asyncio.to_thread(close)
+        if self.matter and self.matter.returncode is None:
+            # The existing supervisor restarts it with the current interfaces.
+            try:
+                self.matter.terminate()
+            except ProcessLookupError:
+                pass
+
     async def start(self):
         logging.disable(logging.CRITICAL)
         self.session = aiohttp.ClientSession(trust_env=False, timeout=aiohttp.ClientTimeout(total=7))
@@ -226,7 +253,9 @@ class Providers:
                     message = json.loads(line)
                 except ValueError:
                     continue
-                if message.get('type') == 'reading':
+                if message.get('type') == 'ready':
+                    self.home.provider('Tado', False, 'Controller Matter attivo; in attesa dei dispositivi di casa')
+                elif message.get('type') == 'reading':
                     self.home.update('tado-'+message['node_id'], message['state'])
                     self.home.provider('Tado', True, 'Matter su Thread · accesso locale')
                 elif message.get('type') == 'offline':

@@ -99,15 +99,29 @@ async def room_settings(request):
     return web.json_response({'ok': True})
 
 
-async def network_task(app):
+async def refresh_network(app):
     from .lan import network
+    previous = dict(app[NETWORK])
+    try:
+        info = await asyncio.to_thread(network)
+        current = dict(status='online', ipv4=info['ipv4'], interface=info['interface'], gateway=info['gateway'],
+                       hostname=socket.gethostname(), platform=platform.system(), checked_at=time.time())
+    except Exception:
+        current = dict(status='offline', message='Nessuna rete locale disponibile',
+                       hostname=socket.gethostname(), platform=platform.system(), checked_at=time.time())
+    app[NETWORK].clear()
+    app[NETWORK].update(current)
+    def signature(value):
+        return value.get('status'), value.get('ipv4'), value.get('interface'), value.get('gateway')
+    if previous.get('status') != 'waiting' and signature(previous) != signature(current):
+        providers = app.get(PROVIDERS)
+        if providers:
+            await providers.network_changed()
+
+
+async def network_task(app):
     while True:
-        try:
-            info = await asyncio.to_thread(network)
-            app[NETWORK].update(status='online', ipv4=info['ipv4'], interface=info['interface'], gateway=info['gateway'],
-                                   hostname=socket.gethostname(), platform=platform.system(), checked_at=time.time())
-        except Exception:
-            app[NETWORK].update(status='offline', message='Nessuna rete locale disponibile')
+        await refresh_network(app)
         await asyncio.sleep(15)
 
 

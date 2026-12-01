@@ -1,9 +1,68 @@
 """Linux discovery boundaries, without sending traffic to real devices."""
 import json
+from pathlib import Path
+import tempfile
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from casa_control import lan
+
+
+class ReconnectionTests(unittest.IsolatedAsyncioTestCase):
+    async def test_late_wifi_connection_recovers_once_and_clears_stale_fields(self):
+        from casa_control.server import NETWORK, PROVIDERS, refresh_network
+        providers = Mock(network_changed=AsyncMock())
+        app = {NETWORK: {'status': 'waiting'}, PROVIDERS: providers}
+        online = {'ipv4': '192.168.1.164', 'interface': 'wlan0', 'gateway': '192.168.1.1'}
+        with patch('casa_control.lan.network', side_effect=[RuntimeError(), online, online, RuntimeError()]):
+            await refresh_network(app)
+            providers.network_changed.assert_not_awaited()
+            self.assertEqual(app[NETWORK]['status'], 'offline')
+            await refresh_network(app)
+            providers.network_changed.assert_awaited_once()
+            self.assertNotIn('message', app[NETWORK])
+            await refresh_network(app)
+            providers.network_changed.assert_awaited_once()
+            await refresh_network(app)
+            self.assertEqual(providers.network_changed.await_count, 2)
+            self.assertNotIn('ipv4', app[NETWORK])
+
+    async def test_reconnect_invalidates_old_transports_without_replaying_commands(self):
+        from casa_control.adapters import Providers
+        from casa_control.model import Home
+        with tempfile.TemporaryDirectory() as directory:
+            home = Home(Path(directory))
+            try:
+                home.add({'id': 'light', 'name': 'Light', 'kind': 'light', 'brand': 'BTicino',
+                          'room': 'soggiorno', 'serial': 'test'})
+                home.update('light', {'on': True})
+                home.add({'id': 'son-mini', 'name': 'Mini', 'kind': 'light', 'brand': 'Sonoff',
+                          'room': 'soggiorno', 'serial': 'mini'})
+                home.devices['son-mini']['last_transport_success'] = 9999999999
+                providers = Providers(home)
+                pairing = Mock(close=AsyncMock(side_effect=OSError('Network lost')))
+                providers.bt_pairing = pairing
+                providers.bt_verified.add('light')
+                providers.son_endpoints['mini'] = '192.168.0.23'
+                providers.son_sequences['mini'] = '41'
+                providers.matter = Mock(returncode=None)
+                providers.command = AsyncMock()
+                with patch('casa_control.lan.close') as close:
+                    await providers.network_changed()
+                close.assert_called_once()
+                pairing.close.assert_awaited_once()
+                self.assertIsNone(providers.bt_pairing)
+                self.assertFalse(providers.bt_verified)
+                self.assertTrue(providers.bt_needs_discovery)
+                self.assertFalse(providers.son_endpoints)
+                self.assertEqual(providers.son_sequences, {'mini': '41'})
+                self.assertFalse(home.available(home.devices['light']))
+                with self.assertRaises(ValueError):
+                    home.validate_command('son-mini', {'action': 'on', 'value': True})
+                providers.matter.terminate.assert_called_once()
+                providers.command.assert_not_awaited()
+            finally:
+                home.history.close()
 
 
 class LinuxNetworkTests(unittest.TestCase):
