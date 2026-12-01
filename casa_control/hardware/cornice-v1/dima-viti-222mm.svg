@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="250mm" height="60mm" viewBox="0 0 250 60">
+<rect x=".5" y=".5" width="249" height="59" fill="white" stroke="#888" stroke-width=".2"/>
+<g font-family="Arial,sans-serif" fill="#111" text-anchor="middle">
+<text x="125" y="8" font-size="4">CASA CONTROL · DIMA VITI · ALTO ↑</text>
+<text x="125" y="16" font-size="3">Interasse 222 mm · scala 100% · non adattare alla pagina</text>
+<text x="125" y="40" font-size="3">Centri delle viti a quadro appeso: 38 mm sotto il bordo superiore</text>
+<text x="125" y="57" font-size="3">Il tratto di controllo deve misurare esattamente 50 mm</text>
+</g>
+<g fill="none" stroke="#111" stroke-width=".3">
+<path d="M14 30H236" stroke-dasharray="2 2"/>
+<circle cx="14" cy="30" r="2"/><path d="M8 30H20M14 24V36"/>
+<circle cx="236" cy="30" r="2"/><path d="M230 30H242M236 24V36"/>
+<path d="M100 48H150M100 46V50M150 46V50"/>
+</g></svg>
