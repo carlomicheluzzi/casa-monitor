@@ -1,6 +1,6 @@
 # Casa Control · pannello casa da 10 pollici
 
-Secondo progetto, branch **`codex/casa-control-10`**, distinto dal monitor energia ESP32. Interfaccia web locale con lo stesso design di CasaMonitor; servizio Python sul Mac e controller Matter.js persistente. Non cambia il firmware, gli aggiornamenti o le impostazioni del primo progetto.
+Secondo progetto, branch **`codex/casa-control-10`**, distinto dal monitor energia ESP32. Interfaccia web locale con lo stesso design di CasaMonitor; servizio Python su Mac o Raspberry Pi e controller Matter.js persistente. Non cambia il firmware, gli aggiornamenti o le impostazioni del primo progetto.
 
 ## Avvio su questo Mac
 
@@ -50,14 +50,14 @@ Non copiare le cartelle private in un repository o in una release. Il browser ri
 - **Sonoff MINI originali:** alcuni non implementano `getState` e rispondono 404. La connessione HTTP può essere disponibile mentre lo stato mDNS resta invariato nella cache Bonjour. Non rinnoviamo artificialmente la freschezza: lo stato diventa non aggiornato e la UI offre comandi espliciti Accendi/Spegni se l'endpoint risponde, senza invertire uno stato presunto. Una scrittura viene dichiarata confermata solo dopo una risposta di stato oppure un nuovo annuncio coerente. Timeout/risultati ambigui non causano replay.
 - **Tapparelle DUALR2:** inventariate e leggibili, ma nessun comando motore finché direzione e interblocco non siano verificati. I quattro slot del payload non vengono scambiati per quattro relè fisici o per una posizione percentuale.
 - **Distacco boiler/lavatrice:** non attivo; i tre Shelly 1PM non sono ancora associati al servizio. Il flag non può essere abilitato come se l'automazione fosse già operativa.
-- **Rete:** su Mac i parametri Wi-Fi/Ethernet, DHCP e IP fisso appartengono a macOS. Il pannello mostra stato/IP e apre le impostazioni del sistema; non promette di riconfigurare la rete dal browser.
-- **Standby:** oscura la pagina e intercetta il primo tap. Non spegne la retroilluminazione del Mac; la gestione hardware verrà implementata sul display definitivo. La pagina deve rimanere aperta per allarmi audio/browser; il monitor energia originale resta autonomo.
+- **Rete:** il pannello mostra stato/IP e apre le impostazioni del sistema: macOS sul Mac, NetworkManager sul Raspberry. La riconfigurazione avviene nella finestra del sistema operativo.
+- **Standby:** oscura la pagina e intercetta il primo tap. Non spegne fisicamente la retroilluminazione del display HDMI. La pagina deve rimanere aperta per allarmi audio/browser; il monitor energia originale resta autonomo.
 - **Aggiornamenti:** si controllano solo tag `casa-control-v…` del repository. Non vengono installati binari del firmware ESP32. Non è stata pubblicata alcuna release del secondo progetto.
 - Le due zone EM misurano gli ambienti indicati dall'utente, senza attribuzione artificiale dei watt alle singole stanze. La zona di corridoio/ingresso resta modificabile e non viene inventata.
 
-## Per il dispositivo definitivo
+## Raspberry Pi e display definitivo
 
-Il pannello richiede un browser touch in modalità kiosk e un computer capace di eseguire Python, Node e IPv6/Thread via LAN. Il radioricevitore Tado X fa già da border router: non serve scegliere oggi un'altra radio Thread. Il backend è separato dalla UI; prima del passaggio a Linux vanno collaudati discovery Sonoff (oggi usa Bonjour macOS), rete, gestione della retroilluminazione, avvio come servizio, aggiornamenti e recupero dopo perdita della LAN. Il display fisico, il computer e il montaggio saranno scelti dopo il collaudo sul Mac.
+Il pannello è installato su Raspberry Pi 5 con Raspberry Pi OS 64 bit Trixie e display Waveshare HDMI 1280×800. Discovery Linux tramite zeroconf/Avahi, rete tramite NetworkManager, backend e kiosk Chromium gestiti da systemd. Il radioricevitore Tado X fa già da border router: non serve un'altra radio Thread. I collegamenti reali alla casa vanno collaudati sulla rete domestica. Istruzioni, servizi e limiti hardware in [deploy/README.md](deploy/README.md).
 
 ## Verifica
 

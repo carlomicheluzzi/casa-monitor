@@ -27,7 +27,7 @@ PROVIDERS = web.AppKey('providers', Providers)
 async def boundary(request, handler):
     host = request.host
     if urlsplit('http://'+host).hostname not in ('localhost', '127.0.0.1', '::1'):
-        raise web.HTTPForbidden(text='Accesso consentito solo dal Mac locale')
+        raise web.HTTPForbidden(text='Accesso consentito solo dal computer locale')
     if request.method not in ('GET', 'HEAD'):
         if request.headers.get('Origin') not in (None, 'http://'+host):
             raise web.HTTPForbidden(text='Origine non consentita')
@@ -100,7 +100,7 @@ async def room_settings(request):
 
 
 async def network_task(app):
-    from lan_inventory import network
+    from .lan import network
     while True:
         try:
             info = await asyncio.to_thread(network)
@@ -112,11 +112,17 @@ async def network_task(app):
 
 
 async def network_settings(request):
-    if platform.system() != 'Darwin': raise ValueError('Apri le impostazioni di rete del sistema operativo')
-    process = await asyncio.create_subprocess_exec('/usr/bin/open', 'x-apple.systempreferences:com.apple.Network-Settings.extension',
+    if platform.system() == 'Darwin':
+        args = ['/usr/bin/open', 'x-apple.systempreferences:com.apple.Network-Settings.extension']
+    elif platform.system() == 'Linux':
+        args = ['/usr/bin/systemctl', '--user', 'start', 'casa-control-network.service']
+    else:
+        raise ValueError('Apri le impostazioni di rete del sistema operativo')
+    process = await asyncio.create_subprocess_exec(*args,
                                                   stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
-    await process.wait()
-    return web.json_response({'ok': True, 'message': 'Impostazioni di rete macOS aperte'})
+    if await process.wait():
+        raise ValueError('Impossibile aprire le impostazioni di rete sul display')
+    return web.json_response({'ok': True, 'message': 'Impostazioni di rete aperte sul display'})
 
 
 async def update_check(request):
@@ -129,7 +135,7 @@ async def update_check(request):
         own = [r for r in releases if r.get('tag_name', '').startswith('casa-control-v') and not r.get('draft') and not r.get('prerelease')]
         return web.json_response({'checked_at': time.time(), 'version': VERSION,
             'release': {'tag': own[0]['tag_name'], 'url': own[0]['html_url']} if own else None,
-            'message': 'Nessuna release Casa Control pubblicata. Questo pannello usa il branch di sviluppo.' if not own else 'Release Casa Control trovata. Installazione manuale sul Mac.'})
+            'message': 'Nessuna release Casa Control pubblicata. Questo pannello usa il branch di sviluppo.' if not own else 'Release Casa Control trovata. Installazione manuale sul dispositivo.'})
     except Exception:
         return web.json_response({'error': 'GitHub non raggiungibile. I collegamenti domestici restano locali.'}, status=502)
 

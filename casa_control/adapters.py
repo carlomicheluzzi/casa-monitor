@@ -71,7 +71,7 @@ class Providers:
             group = [d for d in self.home.devices.values() if d['brand'] == 'Shelly' and d['serial'] == serial]
             try:
                 if serial not in self.shelly_hosts:
-                    from lan_inventory import addresses
+                    from .lan import addresses
                     found = await asyncio.to_thread(addresses, f'shellyem-{serial.upper()}.local.')
                     self.shelly_hosts[serial] = next(lan_address(a) for a in found if ':' not in a)
                 host = lan_address(self.shelly_hosts[serial])
@@ -107,7 +107,7 @@ class Providers:
         last = read_json(self.home.private/'bticino/last-readings.json', {})
         hint = read_json(self.home.data/'bticino-host.json', {'address': last.get('address'), 'port': 5001})
         if self.bt_needs_discovery:
-            from bticino_probe import gateway_record
+            from .lan import gateway_record
             record = await asyncio.to_thread(gateway_record, saved['gateway_id'])
             hint = {'address': record['addresses'][0], 'port': record['port']}
         host = lan_address(hint.get('address', ''))
@@ -176,8 +176,8 @@ class Providers:
     async def son_read(self, device):
         did = device['deviceid']
         async with self.son_locks.setdefault(did, asyncio.Lock()):
-            from sonoff_probe import read_lan
-            result = await read_lan(device, self.son_module.decrypt)
+            from .lan import read_sonoff
+            result = await read_sonoff(device, self.son_module.decrypt)
             if 'state' not in result: raise ValueError('Sonoff non risponde')
             host = next((a for a in result.get('addresses', []) if ':' not in a), None)
             self.son_endpoints[did] = lan_address(host)
@@ -278,8 +278,8 @@ class Providers:
                 if direct and direct.get('switch') in ('on', 'off'):
                     self.son_update(d['serial'], direct)
                 else:
-                    from sonoff_probe import read_lan
-                    after = await read_lan(device, self.son_module.decrypt)
+                    from .lan import read_sonoff
+                    after = await read_sonoff(device, self.son_module.decrypt)
                     if 'state' not in after: raise ValueError('Comando inviato; conferma locale non disponibile')
                     if after.get('sequence') == self.son_sequences.get(d['serial']):
                         raise ValueError('Comando inviato; annuncio aggiornato non ancora ricevuto')
@@ -316,3 +316,5 @@ class Providers:
         if self.bt_pairing: await self.bt_pairing.close()
         if self.session: await self.session.close()
         if hasattr(self, 'matter_lock'): self.matter_lock.close()
+        from .lan import close
+        await asyncio.to_thread(close)
