@@ -2,6 +2,8 @@
 import json
 from pathlib import Path
 import tempfile
+import threading
+import time
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
 
@@ -99,6 +101,56 @@ class LinuxNetworkTests(unittest.TestCase):
 
 
 class SonoffLinuxTests(unittest.IsolatedAsyncioTestCase):
+    async def test_identical_sequence_needs_new_wire_receipt_to_renew_state(self):
+        from casa_control.adapters import Providers
+        from casa_control.model import Home
+        with tempfile.TemporaryDirectory() as directory:
+            home = Home(Path(directory))
+            try:
+                home.add({'id': 'son-mini', 'name': 'Ingresso', 'kind': 'light', 'brand': 'Sonoff',
+                          'room': 'ingresso', 'serial': 'mini'})
+                providers = Providers(home)
+                providers.son_module = Mock()
+                providers.son_request = AsyncMock(return_value=({'error': 404}, None))
+                device = {'deviceid': 'mini', 'devicekey': 'private'}
+                result = {'addresses': ['192.168.1.24'], 'sequence': '41',
+                          'received_at': time.monotonic() - 2, 'state': {'switch': 'on'}}
+                with patch('casa_control.lan.read_sonoff', new=AsyncMock(return_value=result)):
+                    await providers.son_read(device)
+                    self.assertTrue(home.devices['son-mini']['state']['on'])
+                    self.assertTrue(home.available(home.devices['son-mini']))
+                    # The cache still contains the same packet after state expiry.
+                    expired = time.time() - 70
+                    home.devices['son-mini']['last_success'] = expired
+                    await providers.son_read(device)
+                    self.assertEqual(home.devices['son-mini']['last_success'], expired)
+                    self.assertFalse(home.available(home.devices['son-mini']))
+                    # An actual new response with unchanged seq confirms unchanged ON.
+                    result['received_at'] = time.monotonic()
+                    await providers.son_read(device)
+                    self.assertTrue(home.available(home.devices['son-mini']))
+                    # Previously unconsumed but old wire data cannot refresh the state.
+                    home.devices['son-mini']['last_success'] = expired
+                    providers.son_receipts.clear()
+                    result['received_at'] = time.monotonic() - 120
+                    result['sequence'] = '42'
+                    await providers.son_read(device)
+                    self.assertFalse(home.available(home.devices['son-mini']))
+            finally:
+                home.history.close()
+
+    def test_receipt_must_belong_to_the_exact_cached_payload(self):
+        instance = lan.Discovery.__new__(lan.Discovery)
+        instance.condition = threading.Condition()
+        instance.receipts = {'device._ewelink._tcp.local.': (b'new payload', 123.0)}
+        info = Mock(properties={b'id': b'device'}, port=8081, text=b'old payload')
+        info.parsed_scoped_addresses.return_value = ['192.168.1.24']
+        instance.zc = Mock()
+        instance.zc.get_service_info.return_value = info
+        self.assertIsNone(instance.info('_ewelink._tcp.local.', 'device._ewelink._tcp.local.')['received_at'])
+        info.text = b'new payload'
+        self.assertEqual(instance.info('_ewelink._tcp.local.', 'device._ewelink._tcp.local.')['received_at'], 123.0)
+
     @patch('casa_control.lan.platform.system', return_value='Linux')
     @patch('casa_control.lan.discovery')
     async def test_wrong_device_id_is_rejected_before_decrypting(self, discovery, system):

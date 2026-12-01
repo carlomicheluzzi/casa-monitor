@@ -8,7 +8,7 @@ import shutil
 import time
 
 import aiohttp
-from .model import ROOT, number, read_json, write_json
+from .model import ROOT, TTL, number, read_json, write_json
 
 
 def lan_address(host):
@@ -36,6 +36,7 @@ class Providers:
         self.son_locks = {}
         self.son_endpoints = {}
         self.son_sequences = {}
+        self.son_receipts = {}
         self.matter = None
         self.pending = {}
         self.request_id = 0
@@ -222,11 +223,20 @@ class Providers:
                 pass
             # A cached Bonjour record cannot indefinitely renew freshness.
             seq = result.get('sequence')
-            if did not in self.son_sequences or seq != self.son_sequences[did]:
+            receipt = result.get('received_at')
+            receipt_age = time.monotonic() - receipt if number(receipt) else None
+            wire_fresh = receipt_age is not None and 0 <= receipt_age < TTL['Sonoff'] and receipt > self.son_receipts.get(did, 0)
+            sequence_changed = receipt is None and (did not in self.son_sequences or seq != self.son_sequences[did])
+            if wire_fresh or sequence_changed:
                 self.son_update(did, result['state'])
                 self.son_sequences[did] = seq
+                if wire_fresh:
+                    self.son_receipts[did] = receipt
+                    self.home.devices['son-'+did]['last_success'] = time.time() - receipt_age
 
     async def sonoff_poll(self):
+        from .lan import refresh_sonoff
+        await refresh_sonoff()
         async def one(device):
             try:
                 await self.son_read(device)

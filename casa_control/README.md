@@ -47,13 +47,13 @@ Non copiare le cartelle private in un repository o in una release. Il browser ri
 
 ## Limiti espliciti della prima versione
 
-- **Sonoff MINI originali:** alcuni non implementano `getState` e rispondono 404. La connessione HTTP può essere disponibile mentre lo stato mDNS resta invariato nella cache Bonjour. Non rinnoviamo artificialmente la freschezza: lo stato diventa non aggiornato e la UI offre comandi espliciti Accendi/Spegni se l'endpoint risponde, senza invertire uno stato presunto. Una scrittura viene dichiarata confermata solo dopo una risposta di stato oppure un nuovo annuncio coerente. Timeout/risultati ambigui non causano replay.
+- **Sonoff MINI originali:** alcuni non implementano `getState` e rispondono 404. Sul Raspberry il polling richiede esplicitamente la discovery eWeLink e registra i nuovi pacchetti TXT ricevuti dalla rete, anche quando il numero di sequenza non cambia. La ricevuta viene associata all'esatto payload letto; una rilettura della cache non rinnova la freschezza. In assenza di nuove risposte lo stato scade e la UI offre comandi espliciti Accendi/Spegni se l'endpoint HTTP risponde, senza invertire uno stato presunto. Sul Mac il fallback nativo resta basato sull'avanzamento della sequenza. Una scrittura viene dichiarata confermata solo dopo una risposta di stato oppure un nuovo annuncio coerente. Timeout/risultati ambigui non causano replay.
 - **Tapparelle DUALR2:** inventariate e leggibili, ma nessun comando motore finché direzione e interblocco non siano verificati. I quattro slot del payload non vengono scambiati per quattro relè fisici o per una posizione percentuale.
 - **Distacco boiler/lavatrice:** non attivo; i tre Shelly 1PM non sono ancora associati al servizio. Il flag non può essere abilitato come se l'automazione fosse già operativa.
 - **Rete:** il pannello mostra stato/IP e apre le impostazioni del sistema: macOS sul Mac, NetworkManager sul Raspberry. La riconfigurazione avviene nella finestra del sistema operativo.
 - **Standby:** oscura la pagina e intercetta il primo tap. Non spegne fisicamente la retroilluminazione del display HDMI. La pagina deve rimanere aperta per allarmi audio/browser; il monitor energia originale resta autonomo.
 - **Aggiornamenti:** si controllano solo tag `casa-control-v…` del repository. Non vengono installati binari del firmware ESP32. Non è stata pubblicata alcuna release del secondo progetto.
-- Le due zone EM misurano gli ambienti indicati dall'utente, senza attribuzione artificiale dei watt alle singole stanze. La zona di corridoio/ingresso resta modificabile e non viene inventata.
+- Le due zone EM misurano gli ambienti indicati dall'utente, senza attribuzione artificiale dei watt alle singole stanze. Le associazioni salvate includono Corridoio in zona 2 e Ingresso in zona 1, confermati dall'utente; restano modificabili.
 
 ## Raspberry Pi e display definitivo
 
