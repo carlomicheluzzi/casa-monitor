@@ -69,5 +69,17 @@
   "revision": "V2",
   "raspberry_mount": "User-confirmed: Raspberry fixed to display using four screws",
   "raspberry_standoffs_on_back": false,
-  "stack_depth_verified": false
+  "stack_depth_verified": true,
+  "user_reported_measurements_mm": {
+    "glass_landscape_width": 239,
+    "glass_landscape_height": 147,
+    "front_glass_to_rearmost_point": 30
+  },
+  "stack_depth_evidence": "User measurement; not independently measured",
+  "estimated_rear_clearance_mm": [
+    15.2,
+    17.2
+  ],
+  "power_supply_model_selected": false,
+  "power_supply_mount_finalized": false
 }

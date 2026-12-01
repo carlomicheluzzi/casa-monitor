@@ -1,6 +1,6 @@
 # Casa Control · Cornice quadro V2
 
-**Proposta meccanica parametrica, non ancora provata sull'hardware reale.** Modelli esportati, mesh chiuse e slicing Bambu Studio verificato. Il Raspberry è già fissato al retro del display con quattro viti, come confermato dall’utente: questo montaggio viene conservato. Prima della stampa completa serve la profondità effettiva dell’intero gruppo, inclusi dissipatore e connettori inseriti. Iniziare dai due provini STL, separandoli dal resto del piatto nel proprio progetto di stampa.
+**Proposta meccanica parametrica, non ancora provata sull'hardware reale.** Modelli esportati, mesh chiuse e slicing Bambu Studio verificato. Il Raspberry è già fissato al retro del display con quattro viti, come confermato dall’utente: questo montaggio viene conservato. L’utente ha misurato il vetro (239 × 147 mm) e la profondità totale del gruppo montato dal vetro al punto più sporgente (30 mm). La prova fisica di incastro e il vano alimentatore restano da confermare. Iniziare dai due provini STL, separandoli dal resto del piatto nel proprio progetto di stampa.
 
 ## Aspetto e dimensioni
 
@@ -57,7 +57,9 @@ Stime del solo slicing locale V2: circa **0.55 kg** di PETG e **17.9 ore comples
 
 Il Raspberry rimane **fissato al display sulle quattro viti già presenti**. Display e Pi vengono inseriti come gruppo unico; non servono le torrette stampate, le viti o i fori per il Pi sul fondo della V1. La posizione del Raspberry sul display e i suoi distanziali non vengono modificati. Le traverse devono appoggiare solo sulle zone libere del retro del pannello, senza interferire con scheda, supporto o cavi.
 
-La profondità esterna di **56 mm resta provvisoria**, fino alla misura dal vetro frontale al punto più sporgente del gruppo assemblato con i connettori inseriti. Includere il dissipatore, la ventola e la curvatura effettiva dei cavi; lasciare almeno 5 mm liberi prima del fondo, senza ostruire la ventola. Come verifica conservativa, questa geometria lascia circa 45 mm dal vetro al punto più interno del fondo: un gruppo non oltre circa 40 mm manterrebbe quel margine. Non è una misura del dispositivo dell’utente. Se occorre, aumentare `D` nel sorgente e riesportare corpo/fondo/3MF; non scalare i modelli.
+La misura comunicata dall’utente è **30 mm dal vetro frontale al punto più sporgente del gruppo assemblato**. Il vetro è stato confermato a **239 × 147 mm**. Nella geometria attuale il vetro appoggia a circa 4,8 mm dal fronte: il gruppo arriva quindi a circa 34,8 mm. La superficie interna del fondo è a 52 mm dal fronte, oppure 50 mm in corrispondenza dei rinforzi delle asole. Il margine geometrico stimato è pertanto **15,2–17,2 mm**; non è un collaudo termico o una prova fisica dell’incastro.
+
+Manteniamo l’ingombro esterno a **56 mm** finché non è stato scelto e misurato l’alimentatore. Controllare che la misura di 30 mm includa i connettori inseriti e il reale passaggio dei cavi e che il fondo non ostacoli la ventola. Le quattro viti che già fissano il Pi al display rimangono in uso.
 
 La finestra verso la presa rimane sul lato sinistro nella vista da dietro: va controllato che alimentatore/spina non occupino lo stesso spazio del Raspberry già montato. La posizione definitiva dipende dall’ingombro reale di entrambe le parti.
 
@@ -85,6 +87,10 @@ La piastra è rinforzata a 6 mm intorno alle asole. Con i tamponi posteriori da 
 
 ## Alimentazione proposta per la presa già presente
 
+**Alimentazione definitiva ancora da scegliere.** È stata valutata la richiesta di un unico alimentatore con due uscite USB-C: una con profilo 5–5,1 V / 5 A per il Pi e una 5 V / 2 A di riserva per il display, disponibili simultaneamente. Non è stato ancora selezionato un modello compatibile né dimensionato il suo fissaggio. La V2 non include un alloggiamento definitivo per questo alimentatore. Il solo ingombro del gruppo display/Pi non basta a confermare il vano della presa.
+
+La proposta iniziale, alternativa da collaudare, era la seguente.
+
 **Prima scelta: un alimentatore ufficiale Raspberry Pi 27 W completo e chiuso, inserito nella presa esistente dietro al quadro.** Il suo cavo USB-C entra dal passaggio posteriore e alimenta il Pi. L'eventuale parte sporgente del corpo dell'adattatore occupa il vano libero sul lato della presa, separato dal Pi. La finestra va riposizionata/allargata solo dopo aver misurato presa, spina e verso del cavo.
 
 Il display può ricevere corrente e dati dal **solo cavo USB collegato alla porta Touch**, come descritto da Waveshare. Il consumo dichiarato è 4 W, circa 0,8 A tipici; il massimo non è specificato. Con un alimentatore PD che negozia 5 A, il Pi 5 porta il budget totale USB a 1,6 A. Quindi **un unico alimentatore è una soluzione plausibile da collaudare**, non ancora confermata su questo insieme. Fare la prova a massima luminosità, con carico sul Pi e con l'audio se previsto. Tenere conto delle altre periferiche USB; non usare un alimentatore USB-C generico che dichiari soltanto una potenza elevata a 9/12/20 V.
@@ -97,4 +103,4 @@ Fonti: [Waveshare, collegamento Touch e alimentazione](https://www.waveshare.com
 
 ## Controlli prima di stampare e chiudere
 
-Confermare revisione e quote del vetro, profondità complessiva display/Pi/cooler, lunghezza reale degli inserti, sporgenza dei connettori e dimensioni della presa/adattatore. Provare gli incastri e le asole su piccoli pezzi. Dopo il montaggio eseguire un collaudo termico a cornice chiusa con luminosità massima e carico sul Pi; controllare temperatura, eventuale throttling e stabilità del display. Non c'è ancora una verifica strutturale o termica sul pezzo stampato.
+Vetro e profondità comunicati dall’utente: 239 × 147 mm e 30 mm. Confermare la revisione del pannello, il passaggio effettivo dei cavi, la lunghezza reale degli inserti, sporgenza dei connettori e dimensioni della presa/adattatore. Provare gli incastri e le asole su piccoli pezzi. Dopo il montaggio eseguire un collaudo termico a cornice chiusa con luminosità massima e carico sul Pi; controllare temperatura, eventuale throttling e stabilità del display. Non c'è ancora una verifica strutturale o termica sul pezzo stampato.
