@@ -76,6 +76,9 @@ class Home:
         self.alarm_active = False
         self.history = sqlite3.connect(self.data/'history.sqlite')
         self.history.execute('CREATE TABLE IF NOT EXISTS energy (at REAL PRIMARY KEY, watts REAL)')
+        from .energy_history import EnergyHistory
+        self.energy_history = EnergyHistory(self.history)
+        self.last_power_sample = 0
         self.build_catalog()
 
     def build_catalog(self):
@@ -191,9 +194,11 @@ class Home:
         return self.room_overrides.get(rid, {}).get('zone', next((r[3] for r in ROOMS if r[0] == rid), None))
 
     def record_energy(self):
+        self.energy_history.record([d for d in self.devices.values() if d['kind'] == 'meter' and self.available(d)])
         total = self.energy()['total_w']
-        if total is not None:
+        if total is not None and time.time()-self.last_power_sample >= 15:
             now = time.time()
+            self.last_power_sample = now
             self.history.execute('INSERT INTO energy VALUES (?,?)', (now, total))
             self.history.execute('DELETE FROM energy WHERE at < ?', (now-7*86400,))
             self.history.commit()

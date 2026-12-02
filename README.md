@@ -1,6 +1,6 @@
 # Due dispositivi mantenuti separati
 
-Questo branch **`codex/casa-control-10`** contiene **Casa Control 0.2.0 per Raspberry Pi 5**: [pannello casa](casa_control/README.md), [aggiornamenti remoti e pubblicazione](casa_control/PUBLISHING.md), [cornice 3D V3](casa_control/hardware/cornice-v3/LEGGIMI.md).
+Questo branch **`codex/casa-control-10`** contiene **Casa Control 0.3.0 per Raspberry Pi 5**: [pannello casa](casa_control/README.md), [storico energia e scenari](casa_control/HISTORY-AND-SCENES.md), [aggiornamenti remoti e pubblicazione](casa_control/PUBLISHING.md), [cornice 3D V3](casa_control/hardware/cornice-v3/LEGGIMI.md).
 
 Il **monitor energia ESP32** continua sul branch [`main`](https://github.com/carlomicheluzzi/casa-monitor/tree/main), con tag `v…` e proprio manifest OTA. Casa Control usa esclusivamente tag `casa-control-v…` e un canale firmato separato. Le release Raspberry non sono impostate come GitHub Latest, usato dal primo monitor.
 

@@ -90,7 +90,7 @@ class Shutters:
                     self.timers.pop(d['id'], None)
         self.timers[d['id']] = asyncio.create_task(expire())
 
-    async def press(self, d, value):
+    async def press(self, d, value, toggle=True):
         if value not in ('up', 'down', 'stop') or not self.p.home.shutter_config(d):
             raise ValueError('Tapparella non configurata')
         async with self.p.son_locks.setdefault(d['serial'], asyncio.Lock()):
@@ -102,11 +102,15 @@ class Shutters:
                     self.cancel_timer(d['id'])
                     return
                 motion = await self.read_fresh(d, time.monotonic())
+                if motion == value and not toggle:
+                    return  # A whole-home direction is idempotent, not a second tap.
                 # The same button stops; unknown/conflicting relays only stop.
                 stop_only = motion in (value, 'unknown', 'conflict')
                 await self.write(d, None)
                 self.cancel_timer(d['id'])
                 if stop_only:
+                    if not toggle and motion in ('unknown','conflict'):
+                        raise ValueError('Arresto richiesto: direzione non verificata')
                     return
                 # Never energize the opposite direction without confirmed OFF.
                 await asyncio.sleep(self.BREAK_SECONDS)

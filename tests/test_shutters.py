@@ -65,6 +65,21 @@ class ShutterTests(unittest.IsolatedAsyncioTestCase):
         for payload in self.writes():
             self.assertLessEqual(sum(s['switch'] == 'on' for s in payload['switches']), 1)
 
+    async def test_scene_direction_is_idempotent_when_motor_is_already_moving(self):
+        for value in ('up','down'):
+            self.motion = value
+            self.trace.clear()
+            await self.control.press(self.d,value,toggle=False)
+            self.assertEqual(self.motion,value)
+            self.assertEqual(self.writes(),[])
+
+    async def test_scene_unknown_direction_stops_but_is_not_reported_as_started(self):
+        self.motion = 'unknown'
+        with self.assertRaises(ValueError):
+            await self.control.press(self.d,'up',toggle=False)
+        self.assertEqual(self.motion,'stopped')
+        self.assertTrue(all(payload == relays() for payload in self.writes()))
+
     async def test_reverse_direction_requires_confirmed_off_and_break(self):
         await self.control.press(self.d, 'up')
         self.trace.clear()

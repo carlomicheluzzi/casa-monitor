@@ -24,6 +24,7 @@ HOME = web.AppKey('home', Home)
 NETWORK = web.AppKey('network', dict)
 PROVIDERS = web.AppKey('providers', Providers)
 INFLIGHT = web.AppKey('inflight', dict)
+SCENES = web.AppKey('scenes', object)
 
 
 def update_status(home):
@@ -39,7 +40,7 @@ async def health(request):
 
 
 async def update_readiness(request):
-    return web.json_response({'ready': request.app[INFLIGHT]['count'] == 0 and idle_state(request.app[HOME].snapshot())})
+    return web.json_response({'ready': request.app[INFLIGHT]['count'] == 0 and not request.app[SCENES].active and not request.app[SCENES].stopping and idle_state(request.app[HOME].snapshot())})
 
 
 @web.middleware
@@ -75,6 +76,7 @@ async def state(request):
     result.update(token=TOKEN, branch=BRANCH)
     result['network'] = request.app[NETWORK]
     result['updates'] = update_status(home)
+    result['scenes'] = request.app[SCENES].snapshot()
     return web.json_response(result)
 
 
@@ -83,6 +85,10 @@ async def command(request):
     if update_json(home.data/'update-maintenance.json').get('until', 0) > time.time():
         return web.json_response({'error': 'Aggiornamento in corso. Riprova tra poco.'}, status=503)
     value = await payload(request)
+    if update_json(home.data/'update-maintenance.json').get('until', 0) > time.time():
+        return web.json_response({'error':'Aggiornamento in corso. Riprova tra poco.'},status=503)
+    if (request.app[SCENES].active or request.app[SCENES].stopping) and value != {'action':'shutter','value':'stop'}:
+        return web.json_response({'error':'Scenario in corso: attendi oppure ferma le tapparelle.'},status=409)
     device = home.validate_command(request.match_info['did'], value)
     request.app[INFLIGHT]['count'] += 1
     try:
@@ -180,6 +186,47 @@ async def update_check(request):
         return web.json_response({'error': 'Canale aggiornamenti non raggiungibile o firma non valida. Il pannello continua a funzionare.'}, status=502)
 
 
+def history_selection(request):
+    if set(request.query)-{'year','compare','zone','month'}:
+        raise ValueError('Filtro storico non valido')
+    from .energy_history import ROME
+    from datetime import datetime
+    return dict(year=request.query.get('year',str(datetime.now(ROME).year)),
+                compare=request.query.get('compare'),zone=request.query.get('zone','all'),month=request.query.get('month'))
+
+
+async def energy_history(request):
+    return web.json_response(request.app[HOME].energy_history.report(**history_selection(request)))
+
+
+async def energy_csv(request):
+    body = request.app[HOME].energy_history.export_csv(**history_selection(request))
+    return web.Response(text=body,content_type='text/csv',charset='utf-8',
+                        headers={'Content-Disposition':'attachment; filename="casa-control-consumi.csv"'})
+
+
+async def scene_preview(request):
+    value = await payload(request)
+    if not isinstance(value,dict) or set(value)-{'scene','groups'} or 'scene' not in value:
+        raise ValueError('Scenario non valido')
+    return web.json_response(request.app[SCENES].preview(value['scene'],value.get('groups')))
+
+
+async def scene_start(request):
+    value = await payload(request)
+    if update_json(request.app[HOME].data/'update-maintenance.json').get('until',0) > time.time() or request.app[INFLIGHT]['count']:
+        raise ValueError('Attendi il completamento delle operazioni in corso')
+    if not isinstance(value,dict) or set(value)!={'token'} or not isinstance(value['token'],str):
+        raise ValueError('Conferma scenario non valida')
+    job = request.app[SCENES].start(value['token'])
+    return web.json_response({'job_id':job},status=202)
+
+
+async def scene_stop(request):
+    results = await request.app[SCENES].stop_shutters()
+    return web.json_response({'results':results,'ok':bool(results) and all(r['confirmed'] for r in results)})
+
+
 async def serve(request):
     name = request.match_info.get('file', 'index.html')
     if name not in ('index.html', 'app.js', 'style.css', 'manifest.webmanifest'):
@@ -192,18 +239,25 @@ def create_app(home=None, live=True):
     app[HOME] = home or Home()
     app[NETWORK] = {'status': 'waiting', 'platform': platform.system()}
     app[INFLIGHT] = {'count': 0}
+    from .scenes import Scenes
+    app[SCENES] = Scenes(app[HOME],None)
     app.add_routes([web.get('/', serve), web.get('/assets/{file}', serve), web.get('/api/state', state),
                     web.post('/api/devices/{did}/command', command), web.post('/api/devices/{did}/assignment', assignment),
                     web.post('/api/settings', settings), web.post('/api/rooms/{rid}', room_settings),
                     web.post('/api/network/open', network_settings), web.post('/api/updates/check', update_check),
                     web.get('/api/health', health), web.get('/api/update-readiness', update_readiness)])
+    app.add_routes([web.get('/api/energy/history',energy_history),web.get('/api/energy/export.csv',energy_csv),
+                    web.post('/api/scenes/preview',scene_preview),web.post('/api/scenes/start',scene_start),
+                    web.post('/api/scenes/stop',scene_stop)])
     async def context(app):
         if live:
             providers = Providers(app[HOME])
             app[PROVIDERS] = providers
+            app[SCENES].providers = providers
             await providers.start()
             task = asyncio.create_task(network_task(app))
         yield
+        await app[SCENES].close()
         if live:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)

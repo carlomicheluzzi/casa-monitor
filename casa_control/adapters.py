@@ -119,7 +119,7 @@ class Providers:
                         self.home.fail(d['id'], 'Misura non valida')
                         continue
                     self.home.update(d['id'], {'power_w': ch['power'], 'energy_kwh': ch['total']/1000 if number(ch.get('total')) else None,
-                                               'voltage_v': ch.get('voltage')})
+                                               'voltage_v': ch.get('voltage'), 'uptime_s': status.get('uptime')})
                 return True
             except Exception:
                 self.shelly_hosts.pop(serial, None)

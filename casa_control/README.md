@@ -1,5 +1,7 @@
 # Casa Control · pannello casa da 10 pollici
 
+Novità **0.3.0**: [storico mensile, confronto annuale per zona e scenari di uscita/rientro](HISTORY-AND-SCENES.md). Nessun comando viene inviato alla casa durante i test o la pubblicazione.
+
 Secondo progetto, branch **`codex/casa-control-10`**, distinto dal monitor energia ESP32. Interfaccia web locale con lo stesso design di CasaMonitor; servizio Python su Mac o Raspberry Pi e controller Matter.js persistente. Non cambia il firmware, gli aggiornamenti o le impostazioni del primo progetto.
 
 ## Avvio su questo Mac
