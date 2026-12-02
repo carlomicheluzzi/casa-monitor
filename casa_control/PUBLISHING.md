@@ -50,7 +50,7 @@ gh release create casa-control-v0.2.0 \
   .local/casa-control-releases/0.2.0/casa-control-manifest.json \
   .local/casa-control-releases/0.2.0/enable-remote-updates.py \
   .local/casa-control-releases/0.2.0/SHA256SUMS \
-  --repo carlomicheluzzi/casa-monitor --verify-tag --draft --latest=false \
+  --repo carlomicheluzzi/casa-monitor --target codex/casa-control-10 --verify-tag --draft --latest=false \
   --title 'Casa Control Raspberry 0.2.0' --notes-file NOTE_RELEASE
 gh release edit casa-control-v0.2.0 --repo carlomicheluzzi/casa-monitor --draft=false --latest=false
 ```
