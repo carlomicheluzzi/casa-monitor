@@ -68,7 +68,7 @@ class EnergyHistory:
                     reason = None
                     if delta < 0:
                         reason = 'counter-reset'
-                    elif finite(uptime) and finite(old_uptime) and uptime < old_uptime:
+                    elif finite(uptime) and finite(old_uptime) and (uptime < old_uptime or uptime-old_uptime < seconds-120):
                         reason = 'meter-restarted'
                     elif delta > seconds*100/3600:  # >100 kW per channel is implausible here.
                         reason = 'counter-jump'

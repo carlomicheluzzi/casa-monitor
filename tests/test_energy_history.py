@@ -80,6 +80,13 @@ class EnergyHistoryTests(unittest.TestCase):
         self.assertIsNone(self.history.report(2026)['months'][0]['kwh'])
         self.assertEqual(self.history.report(2026)['months'][0]['gaps'],1)
 
+    def test_long_gap_detects_restart_even_when_new_uptime_exceeds_previous_uptime(self):
+        start,_=bounds(2026,1)
+        self.history.record([self.meter(start+60,100,uptime=100)])
+        self.history.record([self.meter(start+3660,101,uptime=1000)])
+        self.assertIsNone(self.history.report(2026)['months'][0]['kwh'])
+        self.assertEqual(self.db.execute('SELECT reason FROM energy_gaps_v1').fetchone()[0],'meter-restarted')
+
     def test_restart_reuses_last_baseline_and_does_not_double_count(self):
         start,_=bounds(2026,1)
         self.history.record([self.meter(start+60,100)])
