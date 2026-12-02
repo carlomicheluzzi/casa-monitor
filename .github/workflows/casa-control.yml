@@ -1,0 +1,26 @@
+name: Casa Control · Raspberry
+on:
+  push:
+    branches: [codex/casa-control-10]
+    paths: ['casa_control/**', 'tests/**', '*_probe.py', 'lan_inventory.py', '.github/workflows/casa-control.yml']
+  pull_request:
+    branches: [codex/casa-control-10]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python -m pip install -r casa_control/requirements.txt
+      - run: python -m unittest discover -s tests -q
+      - run: node --check casa_control/static/app.js && node --check casa_control/matter_worker.cjs
+      # Publication is deliberately separate: tests do not hold a signing key.
+      # ESP32 stays on main and its existing v* OTA release channel.

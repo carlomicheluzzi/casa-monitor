@@ -1,3 +1,12 @@
+# Due dispositivi mantenuti separati
+
+Questo branch **`codex/casa-control-10`** contiene **Casa Control 0.2.0 per Raspberry Pi 5**: [pannello casa](casa_control/README.md), [aggiornamenti remoti e pubblicazione](casa_control/PUBLISHING.md), [cornice 3D V3](casa_control/hardware/cornice-v3/LEGGIMI.md).
+
+Il **monitor energia ESP32** continua sul branch [`main`](https://github.com/carlomicheluzzi/casa-monitor/tree/main), con tag `v…` e proprio manifest OTA. Casa Control usa esclusivamente tag `casa-control-v…` e un canale firmato separato. Le release Raspberry non sono impostate come GitHub Latest, usato dal primo monitor.
+
+
+---
+
 # CasaMonitor
 
 Monitor dei consumi Shelly per **Waveshare ESP32-S3-Touch-LCD-4.3C**, con quattro tile touch, soglia di potenza, allarme acustico, standby e aggiornamenti OTA firmati. Le letture nella LAN hanno precedenza sul cloud di riserva. È inclusa una dashboard Python opzionale per il Mac.

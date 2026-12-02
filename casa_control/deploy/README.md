@@ -1,5 +1,7 @@
 # Raspberry Pi 5 · Casa Control
 
+Per il Raspberry già installato, gli aggiornamenti dall'ufficio si attivano una sola volta seguendo [Aggiornamenti firmati Casa Control](../PUBLISHING.md). Dopo questa attivazione il pannello scarica il proprio canale GitHub senza dipendere dal Mac e senza condividere quello del monitor ESP32. La procedura sottostante resta la prima installazione manuale.
+
 Installazione collaudata su Raspberry Pi OS 64 bit, Debian 13 Trixie, desktop Wayland/labwc. Display Waveshare HDMI 1280×800 e touch USB. Il Raspberry esegue backend e interfaccia autonomamente; il Mac non deve rimanere acceso.
 
 ## Preparazione

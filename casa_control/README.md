@@ -52,7 +52,7 @@ Non copiare le cartelle private in un repository o in una release. Il browser ri
 - **Distacco boiler/lavatrice:** non attivo; i tre Shelly 1PM non sono ancora associati al servizio. Il flag non può essere abilitato come se l'automazione fosse già operativa.
 - **Rete:** il pannello mostra stato/IP e apre le impostazioni del sistema: macOS sul Mac, NetworkManager sul Raspberry. La riconfigurazione avviene nella finestra del sistema operativo.
 - **Standby:** oscura la pagina e intercetta il primo tap. Non spegne fisicamente la retroilluminazione del display HDMI. La pagina deve rimanere aperta per allarmi audio/browser; il monitor energia originale resta autonomo.
-- **Aggiornamenti:** si controllano solo tag `casa-control-v…` del repository. Non vengono installati binari del firmware ESP32. Non è stata pubblicata alcuna release del secondo progetto.
+- **Aggiornamenti 0.2.0:** canale Raspberry dedicato, manifest firmato Ed25519, ambienti isolati per release e recupero della versione precedente se il servizio non parte. Il servizio automatico richiede una prima attivazione sul Raspberry; il vecchio pannello 0.1.0 non può attivarlo con un semplice push. Dopo l'attivazione controlla GitHub ogni cinque minuti e installa solo release promosse nel canale, aspettando le tapparelle ferme. I dati privati restano nella cartella corrente. [Attivazione e pubblicazione](PUBLISHING.md). Il collaudo fisico del primo aggiornamento/rollback resta da eseguire.
 - Le due zone EM misurano gli ambienti indicati dall'utente, senza attribuzione artificiale dei watt alle singole stanze. Le associazioni salvate includono Corridoio in zona 2 e Ingresso in zona 1, confermati dall'utente; restano modificabili.
 
 ## Raspberry Pi e display definitivo

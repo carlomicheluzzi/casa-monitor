@@ -6,6 +6,7 @@ import math
 from pathlib import Path
 import sqlite3
 import time
+from . import VERSION
 
 ROOT = Path(__file__).resolve().parents[1]
 PRIVATE = ROOT / '.local'
@@ -243,7 +244,7 @@ class Home:
         step = max(1, len(samples)//200)
         sampled = samples[::step]
         if samples and sampled[-1] != samples[-1]: sampled.append(samples[-1])
-        return {'at': now, 'version': '0.1.0', 'project': 'Casa Control', 'rooms': rooms, 'devices': devices,
+        return {'at': now, 'version': VERSION, 'project': 'Casa Control', 'rooms': rooms, 'devices': devices,
                 'providers': self.providers, 'energy': self.energy(), 'settings': self.settings,
                 'history': sampled, 'events': self.events[-20:][::-1], 'room_options': [{'id': r[0], 'name': r[1]} for r in ROOMS]}
 

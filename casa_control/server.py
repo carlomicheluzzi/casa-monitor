@@ -14,6 +14,8 @@ from aiohttp import web
 from . import VERSION
 from .model import Home, ROOT, DEFAULTS, validate_settings, write_json
 from .adapters import Providers, bounded_json
+from .updater import (FEED_URL, TARGET, verify_manifest, download, version,
+                      read_json as update_json, idle_state)
 
 STATIC = Path(__file__).with_name('static')
 TOKEN = secrets.token_urlsafe(32)
@@ -21,6 +23,23 @@ BRANCH = 'codex/casa-control-10'
 HOME = web.AppKey('home', Home)
 NETWORK = web.AppKey('network', dict)
 PROVIDERS = web.AppKey('providers', Providers)
+INFLIGHT = web.AppKey('inflight', dict)
+
+
+def update_status(home):
+    value = update_json(home.data/'update-status.json')
+    allowed = ('enabled', 'phase', 'message', 'checked_at', 'installed_version',
+               'available_version', 'rejected_version')
+    return {k: value[k] for k in allowed if k in value}
+
+
+async def health(request):
+    meta = update_json(ROOT/'release.json')
+    return web.json_response({'version': VERSION, 'target': TARGET, 'commit': meta.get('commit')})
+
+
+async def update_readiness(request):
+    return web.json_response({'ready': request.app[INFLIGHT]['count'] == 0 and idle_state(request.app[HOME].snapshot())})
 
 
 @web.middleware
@@ -55,19 +74,25 @@ async def state(request):
     result = home.snapshot()
     result.update(token=TOKEN, branch=BRANCH)
     result['network'] = request.app[NETWORK]
+    result['updates'] = update_status(home)
     return web.json_response(result)
 
 
 async def command(request):
     home = request.app[HOME]
+    if update_json(home.data/'update-maintenance.json').get('until', 0) > time.time():
+        return web.json_response({'error': 'Aggiornamento in corso. Riprova tra poco.'}, status=503)
     value = await payload(request)
     device = home.validate_command(request.match_info['did'], value)
+    request.app[INFLIGHT]['count'] += 1
     try:
         await request.app[PROVIDERS].command(device, value)
     except Exception:
         # A write is never retried automatically: timeout can mean applied but unconfirmed.
         home.log(device['name'], value['action'], False)
         return web.json_response({'error': 'Comando non confermato. Controlla lo stato del dispositivo prima di riprovare.'}, status=502)
+    finally:
+        request.app[INFLIGHT]['count'] -= 1
     home.log(device['name'], value['action'], True)
     return web.json_response({'ok': True, 'message': 'Stato confermato dal dispositivo'})
 
@@ -140,18 +165,19 @@ async def network_settings(request):
 
 
 async def update_check(request):
-    providers = request.app.get(PROVIDERS)
-    if not providers: raise ValueError('Servizio non disponibile')
     try:
-        async with providers.session.get('https://api.github.com/repos/carlomicheluzzi/casa-monitor/releases?per_page=30',
-                                           headers={'Accept': 'application/vnd.github+json'}, allow_redirects=False) as response:
-            releases = await bounded_json(response)
-        own = [r for r in releases if r.get('tag_name', '').startswith('casa-control-v') and not r.get('draft') and not r.get('prerelease')]
+        raw = await asyncio.to_thread(download, FEED_URL, 32768)
+        manifest = verify_manifest(raw, (ROOT/'casa_control/update-public-key.pem').read_bytes())
+        newer = version(manifest['version']) > version(VERSION)
+        configured = update_status(request.app[HOME]).get('enabled') is True
+        message = ('Release firmata disponibile. Verrà preparata al prossimo controllo automatico.' if configured else
+                   'Release firmata disponibile. Attiva prima il servizio aggiornamenti sul Raspberry.') if newer else 'Casa Control è aggiornato.'
         return web.json_response({'checked_at': time.time(), 'version': VERSION,
-            'release': {'tag': own[0]['tag_name'], 'url': own[0]['html_url']} if own else None,
-            'message': 'Nessuna release Casa Control pubblicata. Questo pannello usa il branch di sviluppo.' if not own else 'Release Casa Control trovata. Installazione manuale sul dispositivo.'})
+            'release': {'tag': 'casa-control-v'+manifest['version'],
+                        'url': f"https://github.com/carlomicheluzzi/casa-monitor/releases/tag/casa-control-v{manifest['version']}"},
+            'message': message})
     except Exception:
-        return web.json_response({'error': 'GitHub non raggiungibile. I collegamenti domestici restano locali.'}, status=502)
+        return web.json_response({'error': 'Canale aggiornamenti non raggiungibile o firma non valida. Il pannello continua a funzionare.'}, status=502)
 
 
 async def serve(request):
@@ -165,10 +191,12 @@ def create_app(home=None, live=True):
     app = web.Application(middlewares=[boundary], client_max_size=8192)
     app[HOME] = home or Home()
     app[NETWORK] = {'status': 'waiting', 'platform': platform.system()}
+    app[INFLIGHT] = {'count': 0}
     app.add_routes([web.get('/', serve), web.get('/assets/{file}', serve), web.get('/api/state', state),
                     web.post('/api/devices/{did}/command', command), web.post('/api/devices/{did}/assignment', assignment),
                     web.post('/api/settings', settings), web.post('/api/rooms/{rid}', room_settings),
-                    web.post('/api/network/open', network_settings), web.post('/api/updates/check', update_check)])
+                    web.post('/api/network/open', network_settings), web.post('/api/updates/check', update_check),
+                    web.get('/api/health', health), web.get('/api/update-readiness', update_readiness)])
     async def context(app):
         if live:
             providers = Providers(app[HOME])

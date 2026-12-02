@@ -17,6 +17,7 @@ Ricerca Refero effettivamente svolta: tre ricerche di stili (strumenti scuri, ca
 | Grande temperatura e pulsanti +/− con invio esplicito | Screenshot Tado utente; craft-details Refero | Cambiare una cifra non invia comandi finché non si conferma |
 | Dati assenti distinti da spento/zero | Regole CasaMonitor | Stato attuale solo se fresco; ultimo dato consultabile |
 | Collegamenti alle stanze anche senza dispositivi | Inventario utente | Camera piccola e bagno Gloria presenti, stato non disponibile |
+| Stato aggiornamenti e attivazione iniziale espliciti | Richiesta ufficio/casa; pannello Impostazioni esistente e ricerca Refero sopra | Riutilizzare details-grid, blu per Controlla, testo sul canale configurato e risultato dell'ultimo controllo; nessuna nuova palette o interruttore fittizio prima dell'attivazione |
 
 ## Schermate e comportamento
 
