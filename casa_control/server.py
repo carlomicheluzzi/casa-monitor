@@ -26,6 +26,8 @@ PROVIDERS = web.AppKey('providers', Providers)
 INFLIGHT = web.AppKey('inflight', dict)
 SCENES = web.AppKey('scenes', object)
 WEATHER = web.AppKey('weather', object)
+INSIGHTS = web.AppKey('insights', object)
+MAINTENANCE = web.AppKey('maintenance', object)
 
 
 def update_status(home):
@@ -79,16 +81,21 @@ async def state(request):
     result['updates'] = update_status(home)
     result['scenes'] = request.app[SCENES].snapshot()
     result['ambient'] = request.app[WEATHER].snapshot()
+    request.app[INSIGHTS].observe(result)
+    result['insights'] = request.app[INSIGHTS].snapshot(result)
+    from .insights import departure
+    result['departure'] = departure(result, result['scenes'])
+    result['maintenance'] = request.app[MAINTENANCE].snapshot()
     return web.json_response(result)
 
 
 async def command(request):
     home = request.app[HOME]
     if update_json(home.data/'update-maintenance.json').get('until', 0) > time.time():
-        return web.json_response({'error': 'Aggiornamento in corso. Riprova tra poco.'}, status=503)
+        return web.json_response({'error': 'Manutenzione in corso. Riprova tra poco.'}, status=503)
     value = await payload(request)
     if update_json(home.data/'update-maintenance.json').get('until', 0) > time.time():
-        return web.json_response({'error':'Aggiornamento in corso. Riprova tra poco.'},status=503)
+        return web.json_response({'error':'Manutenzione in corso. Riprova tra poco.'},status=503)
     if (request.app[SCENES].active or request.app[SCENES].stopping) and value != {'action':'shutter','value':'stop'}:
         return web.json_response({'error':'Scenario in corso: attendi oppure ferma le tapparelle.'},status=409)
     device = home.validate_command(request.match_info['did'], value)
@@ -229,6 +236,22 @@ async def scene_stop(request):
     return web.json_response({'results':results,'ok':bool(results) and all(r['confirmed'] for r in results)})
 
 
+async def insights_settings(request):
+    value = await payload(request)
+    if not isinstance(value, dict): raise ValueError('Impostazioni avvisi non valide')
+    request.app[INSIGHTS].configure(value)
+    return web.json_response({'ok':True})
+
+
+async def backup_start(request):
+    if platform.system()!='Linux' or not request.app[MAINTENANCE].snapshot()['backup'].get('enabled'):
+        raise ValueError('Backup automatico da configurare su Casa Control')
+    write_json(request.app[HOME].data/'backup-request.json',{'at':time.time()})
+    proc=await asyncio.create_subprocess_exec('/usr/bin/systemctl','--user','start','--no-block','casa-control-backup.service',stdout=asyncio.subprocess.DEVNULL,stderr=asyncio.subprocess.DEVNULL)
+    if await proc.wait():raise ValueError('Impossibile avviare il backup')
+    return web.json_response({'ok':True,'message':'Backup richiesto. Attende tapparelle ferme e comandi completati.'})
+
+
 async def serve(request):
     name = request.match_info.get('file', 'index.html')
     if name not in ('index.html', 'app.js', 'style.css', 'manifest.webmanifest'):
@@ -245,6 +268,10 @@ def create_app(home=None, live=True):
     app[SCENES] = Scenes(app[HOME],None)
     from .weather import Weather
     app[WEATHER] = Weather(app[HOME].data)
+    from .insights import Insights
+    from .maintenance import Maintenance
+    app[INSIGHTS] = Insights(app[HOME])
+    app[MAINTENANCE] = Maintenance(app[HOME])
     app.add_routes([web.get('/', serve), web.get('/assets/{file}', serve), web.get('/api/state', state),
                     web.post('/api/devices/{did}/command', command), web.post('/api/devices/{did}/assignment', assignment),
                     web.post('/api/settings', settings), web.post('/api/rooms/{rid}', room_settings),
@@ -252,7 +279,9 @@ def create_app(home=None, live=True):
                     web.get('/api/health', health), web.get('/api/update-readiness', update_readiness)])
     app.add_routes([web.get('/api/energy/history',energy_history),web.get('/api/energy/export.csv',energy_csv),
                     web.post('/api/scenes/preview',scene_preview),web.post('/api/scenes/start',scene_start),
-                    web.post('/api/scenes/stop',scene_stop)])
+                    web.post('/api/scenes/stop',scene_stop),
+                    web.post('/api/insights/settings',insights_settings),
+                    web.post('/api/maintenance/backup',backup_start)])
     async def context(app):
         if live:
             await app[WEATHER].start()
@@ -261,12 +290,18 @@ def create_app(home=None, live=True):
             app[SCENES].providers = providers
             await providers.start()
             task = asyncio.create_task(network_task(app))
+            maintenance_task = asyncio.create_task(app[MAINTENANCE].run())
+            async def observations():
+                while True:
+                    app[INSIGHTS].observe(app[HOME].snapshot())
+                    await asyncio.sleep(15)
+            observations_task = asyncio.create_task(observations())
         yield
         await app[SCENES].close()
         await app[WEATHER].close()
         if live:
-            task.cancel()
-            await asyncio.gather(task, return_exceptions=True)
+            task.cancel(); maintenance_task.cancel(); observations_task.cancel()
+            await asyncio.gather(task, maintenance_task, observations_task, return_exceptions=True)
             await providers.close()
         app[HOME].history.close()
     app.cleanup_ctx.append(context)

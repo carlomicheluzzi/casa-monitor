@@ -72,3 +72,10 @@ node --check casa_control/matter_worker.cjs
 ```
 
 I test sono eseguiti con dispositivi simulati. Il collaudo LAN sul Mac verifica separatamente le letture reali. Le prove visuali esplorano schermate e bozze dei moduli senza inviare comandi a luci o riscaldamento. Stato e screenshot del collaudo in `.local/casa-control/`, esclusi da Git.
+
+## Casa Control 0.5.0
+
+- **Prima di uscire**, dalla Home e dagli Scenari: letture attuali di luci, setpoint e movimento tapparelle, stati mancanti ed esiti non confermati dell’ultima uscita. Le azioni mantengono anteprima e conferma; la posizione finale delle tapparelle non viene dedotta dai relè.
+- **Energia → Consumi insoliti**: confronto indipendente delle due zone con almeno cinque giorni alla stessa ora, copertura minima di 45 minuti/ora, soglia relativa e scarto minimo configurabili e almeno 15 minuti consecutivi di consumo elevato. Avvisi persistenti, senza distacco automatico. I buchi nelle letture non diventano zero. La raccolta continua anche durante lo screensaver.
+- **Impostazioni → Backup e accesso**: data dello snapshot cifrato, copia esterna sul Mac, verifica SQLite e stato Tailscale. L’installazione iniziale degli agenti è descritta in `deploy/README.md`. Il Mac può recuperare le copie da casa o dall’ufficio via Tailscale.
+- Preferenze avvisi e nuove tabelle separate dai dati precedenti: i rollback dell’updater conservano abbinamenti e storico. Nessuna modalità notte; gli interruttori boiler/lavanderia restano da installare.

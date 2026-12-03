@@ -66,3 +66,17 @@ sudo systemctl enable --now casa-control-ipv6.timer
 ```
 
 La richiesta dura al massimo sei secondi. Verifica: `systemctl status casa-control-ipv6.timer casa-control-ipv6.service`. Per disattivarla: `sudo systemctl disable --now casa-control-ipv6.timer`.
+
+## Backup sul Mac e manutenzione privata · 0.5.0
+
+Tailscale usa il servizio ufficiale del sistema e il normale SSH, con la chiave host del Raspberry già verificata. Non si abilita Tailscale SSH, non si annunciano sottoreti e non si espone la porta HTTP del pannello. Verificare che Mac e `casa-control` siano nella stessa rete Tailscale. Le chiavi e le copie non sono pubblicate su GitHub.
+
+Il Mac genera una chiave X25519 con `age-keygen`: conservare il file privato riservato sul Mac, insieme alla configurazione dell’agente di copia. Sul Raspberry si installa `age` dal repository Debian e si passa **solo il destinatario pubblico** a `enable_maintenance.py --project /home/carlo/casa-control --recipient age1…`. L’installer fissa il piccolo agente fuori dalle release per mantenere il recupero anche dopo un rollback. Il timer prova dopo l’avvio e ogni 30 minuti; produce una copia al giorno, oppure una copia esplicitamente richiesta dal pannello.
+
+Il backup condivide il lock dell’updater. Rinvia se un aggiornamento è in corso, se ci sono comandi/scenari attivi oppure se una tapparella non ha uno stato fermo aggiornato. Blocca nuove azioni per il breve snapshot, ferma ordinatamente il backend, copia solo inventario, preferenze, chiavi Sonoff/HomeKit e storage Matter e produce una copia SQLite coerente. Riavvia il backend prima della compressione e della cifratura. `ExecStopPost` recupera anche un’interruzione dell’agente. Non invia comandi a luci, motori o termostati. Restano temporaneamente indisponibili letture e comandi durante la copia coerente.
+
+Il Mac esegue `pull_backups.py --config CONFIG_PRIVATA` con un LaunchAgent ogni ora e al login. Scarica tramite SSH su Tailscale, verifica SHA256, decifra in una cartella temporanea, verifica gli hash dei file e `PRAGMA integrity_check`, quindi elimina i file temporanei e invia la ricevuta al Raspberry. Sul Mac rimangono archivi cifrati e ricevute; la chiave è separata dagli archivi. Non viene avviato un secondo controller Matter. Le copie sul Mac sono conservate; sul Raspberry restano le ultime sette copie ricevute e tutte quelle in attesa, con blocco dello staging oltre 1 GiB. La schermata distingue copia sulla SD, ricevuta sul Mac e verifica: una copia sulla SD da sola non è un backup esterno.
+
+Se il Mac è spento o Tailscale è scollegato, la copia rimane in attesa e si recupera al controllo successivo quando il Mac torna disponibile. La chiave privata age e gli archivi devono essere custoditi: senza la chiave non si recuperano le copie. Il backup riguarda dati applicativi, non l’immagine completa del sistema operativo o le credenziali Wi-Fi di Linux.
+
+Il ripristino è sempre guidato: arrestare il controller, verificare gli hash in una cartella isolata, controllare SQLite e decidere separatamente il recupero degli abbinamenti. Lo storage Matter contiene contatori avanzati durante l’uso; ripristinare una fabric vecchia senza valutarli può richiedere una nuova associazione. Non sovrascrivere mai automaticamente lo storage attivo e non avviare la stessa fabric su Mac e Raspberry.
