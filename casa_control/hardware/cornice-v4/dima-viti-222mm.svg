@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="250mm" height="100mm" viewBox="0 0 250 100">
+<rect width="250" height="100" fill="white"/><g fill="none" stroke="black" stroke-width="0.3">
+<path d="M9 35h10m-5-5v10M231 35h10m-5-5v10"/><circle cx="14" cy="35" r="2"/><circle cx="236" cy="35" r="2"/>
+<path d="M14 48v8m222-8v8M14 52h222M14 50l2 2-2 2m222-4-2 2 2 2"/>
+<path d="M24 80h50m-50-3v6m50-6v6"/></g><g font-family="sans-serif" fill="black" text-anchor="middle">
+<text x="125" y="12" font-size="5">Casa Control V4 · dima viti parete</text><text x="125" y="23" font-size="3.5">Centri a 28 mm sotto il bordo superiore della cornice appesa</text><text x="125" y="49" font-size="4">222 mm</text><text x="49" y="89" font-size="3.5">Controllo: 50 mm</text><text x="160" y="80" font-size="3.5">Stampare al 100% · senza adattare al foglio</text><text x="160" y="88" font-size="3.5">Verificare il percorso dei cavi prima di forare</text></g></svg>
