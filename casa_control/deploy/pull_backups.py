@@ -62,7 +62,7 @@ def pull(config):
     os.umask(0o077)
     destination=Path(config['destination']);destination.mkdir(parents=True,exist_ok=True,mode=0o700)
     ssh=['/usr/bin/ssh','-4','-o','ControlPath=none','-o','BatchMode=yes','-o','IdentitiesOnly=yes','-o','StrictHostKeyChecking=yes','-o','ConnectTimeout=8',
-         '-o','HostKeyAlias='+config['host_alias'],'-o','UserKnownHostsFile='+config['known_hosts'],'-i',config['ssh_key']]
+         '-o','HostKeyAlias='+config['host_alias'],'-o','UserKnownHostsFile='+json.dumps(config['known_hosts']),'-i',config['ssh_key']]
     prefix=shlex.quote(config['remote_python'])+' '+shlex.quote(config['remote_agent'])+' --config '+shlex.quote(config['remote_config'])
     target=config['user']+'@'+config['host']
     def remote(command,**kwargs):

@@ -125,7 +125,7 @@ class Backup:
             if not isinstance(verified_at,(int,float)) or not 0<=time.time()-verified_at<3600:raise ValueError('Verifica non valida')
             value['verified_at']=verified_at
         atomic(p,value)
-        self.status(last_mac_copy_at=value['copied_to_mac_at'],last_mac_id=bid,
+        self.status(phase='ready',message='Backup copiato sul Mac.',last_mac_copy_at=value['copied_to_mac_at'],last_mac_id=bid,
                     **({'last_verified_at':verified_at} if verified_at is not None else {}))
         # Only prune acknowledged Pi copies; Mac archives have separate retention.
         acknowledged=[e for e in self.entries() if e.get('copied_to_mac_at')]
