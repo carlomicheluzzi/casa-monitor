@@ -46,6 +46,8 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
 @media(max-width:750px){.scenes-grid,.history-summary{grid-template-columns:1fr}.scene-intro{align-items:start;flex-direction:column}.history-filters label{min-width:110px}.history-bars{gap:1px}.history-month{font-size:9px}.bar-pair{gap:2px}.scene-results .event-row{align-items:start;flex-direction:column}.scene-results .event-row small{margin-left:0}.history-table th,.history-table td{padding:10px 7px;font-size:11px}}
 
 /* Bolzano ambient screen: user reference, local moon and dated forecast. */
+/* Lock the page scroll while the overlay is visible, preserving its offset. */
+:root:has(#standby:not([hidden])){overflow:hidden}
 #standby{background:#080e17;color:#e5edf6;padding:32px;gap:0;cursor:pointer;text-align:left;overflow:hidden}
 /* The full-screen region receives programmatic focus. Keep its cue inside the screen. */
 #standby:focus{outline:none}
