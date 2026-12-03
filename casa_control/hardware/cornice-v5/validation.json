@@ -1,0 +1,68 @@
+{
+  "revision": "V5",
+  "models": [
+    {
+      "part": "cornice",
+      "dimensions_mm": [
+        250.0,
+        169.0,
+        47.0
+      ],
+      "triangles": 2952,
+      "nonmanifold_edges": 0,
+      "connected_components": 1,
+      "volume_cm3": 150.31
+    },
+    {
+      "part": "coperchio",
+      "dimensions_mm": [
+        250.0,
+        169.0,
+        38.8
+      ],
+      "triangles": 11712,
+      "nonmanifold_edges": 0,
+      "connected_components": 1,
+      "volume_cm3": 114.79
+    }
+  ],
+  "case_assembled_mm": [
+    250,
+    169,
+    50
+  ],
+  "front_border_all_sides_mm": 14,
+  "display_glass_mm": [
+    239,
+    147,
+    5
+  ],
+  "seat_mm": [
+    239.8,
+    147.8
+  ],
+  "window_mm": [
+    222,
+    141
+  ],
+  "max_bed_mm": [
+    256,
+    256
+  ],
+  "brim_mm": 2,
+  "brim_outer_bounds_mm": [
+    254,
+    173
+  ],
+  "rear_cable_window_mm": [
+    110,
+    70
+  ],
+  "wall_keyhole_spacing_mm": 190,
+  "cover_screws": "4 x M3x8 countersunk + 4 short M3 inserts",
+  "physical_fit_verified": false,
+  "power_supply_physical_fit_verified": false,
+  "thermal_verified": false,
+  "printer_profile": "none; choose actual printer in slicer",
+  "sliced": false
+}
