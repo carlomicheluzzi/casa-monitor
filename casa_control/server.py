@@ -29,6 +29,7 @@ WEATHER = web.AppKey('weather', object)
 INSIGHTS = web.AppKey('insights', object)
 MAINTENANCE = web.AppKey('maintenance', object)
 FIRMWARE = web.AppKey('firmware', object)
+APPLIANCES = web.AppKey('appliances', object)
 
 
 def update_status(home):
@@ -44,7 +45,7 @@ async def health(request):
 
 
 async def update_readiness(request):
-    return web.json_response({'ready': request.app[INFLIGHT]['count'] == 0 and not request.app[FIRMWARE].busy and not request.app[SCENES].active and not request.app[SCENES].stopping and idle_state(request.app[HOME].snapshot())})
+    return web.json_response({'ready': request.app[INFLIGHT]['count'] == 0 and not request.app[FIRMWARE].busy and not request.app[APPLIANCES].lock.locked() and not request.app[SCENES].active and not request.app[SCENES].stopping and idle_state(request.app[HOME].snapshot())})
 
 
 @web.middleware
@@ -88,6 +89,7 @@ async def state(request):
     result['departure'] = departure(result, result['scenes'])
     result['maintenance'] = request.app[MAINTENANCE].snapshot()
     result['firmware'] = request.app[FIRMWARE].snapshot()
+    result['appliances'] = request.app[APPLIANCES].snapshot()
     return web.json_response(result)
 
 
@@ -261,6 +263,12 @@ async def firmware_audit(request):
     request.app[FIRMWARE].audit()
     return web.json_response({'ok':True},status=202)
 
+async def appliances_refresh(request):
+    if await payload(request) != {}:
+        raise ValueError('Richiesta elettrodomestici non valida')
+    await request.app[APPLIANCES].refresh()
+    return web.json_response(request.app[APPLIANCES].snapshot())
+
 
 async def firmware_preview(request):
     value=await payload(request)
@@ -297,7 +305,9 @@ def create_app(home=None, live=True):
     app[INSIGHTS] = Insights(app[HOME])
     app[MAINTENANCE] = Maintenance(app[HOME])
     from .firmware import Firmware
-    app[FIRMWARE] = Firmware(app[HOME])
+    from .appliance_monitor import ApplianceMonitor
+    app[APPLIANCES] = ApplianceMonitor(app[HOME].data)
+    app[FIRMWARE] = Firmware(app[HOME], appliances=app[APPLIANCES])
     app.add_routes([web.get('/', serve), web.get('/assets/{file}', serve), web.get('/api/state', state),
                     web.post('/api/devices/{did}/command', command), web.post('/api/devices/{did}/assignment', assignment),
                     web.post('/api/settings', settings), web.post('/api/rooms/{rid}', room_settings),
@@ -307,7 +317,7 @@ def create_app(home=None, live=True):
                     web.post('/api/scenes/preview',scene_preview),web.post('/api/scenes/start',scene_start),
                     web.post('/api/scenes/stop',scene_stop),
                     web.post('/api/insights/settings',insights_settings),
-                    web.post('/api/maintenance/backup',backup_start),
+                    web.post('/api/maintenance/backup',backup_start),web.post('/api/appliances/refresh',appliances_refresh),
                     web.post('/api/firmware/audit',firmware_audit),web.post('/api/firmware/preview',firmware_preview),web.post('/api/firmware/start',firmware_start)])
     async def context(app):
         if live:
@@ -319,6 +329,7 @@ def create_app(home=None, live=True):
             await providers.start()
             task = asyncio.create_task(network_task(app))
             maintenance_task = asyncio.create_task(app[MAINTENANCE].run())
+            appliance_task = asyncio.create_task(app[APPLIANCES].run())
             async def observations():
                 while True:
                     app[INSIGHTS].observe(app[HOME].snapshot())
@@ -329,8 +340,8 @@ def create_app(home=None, live=True):
         await app[SCENES].close()
         await app[WEATHER].close()
         if live:
-            task.cancel(); maintenance_task.cancel(); observations_task.cancel()
-            await asyncio.gather(task, maintenance_task, observations_task, return_exceptions=True)
+            task.cancel(); maintenance_task.cancel(); observations_task.cancel(); appliance_task.cancel()
+            await asyncio.gather(task, maintenance_task, observations_task, appliance_task, return_exceptions=True)
             await providers.close()
         app[HOME].history.close()
     app.cleanup_ctx.append(context)

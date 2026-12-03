@@ -8,7 +8,7 @@ import secrets
 import time
 from .model import read_json,write_json
 
-VENDORS={'BTicino':'Home + Control · aggiornamenti gestiti dal produttore','Tado':'tado° · aggiornamenti automatici dal produttore','Sonoff':'eWeLink · serve il collegamento cloud per una nuova verifica','Shelly':'Verifica e aggiornamento in LAN'}
+VENDORS={'BTicino':'Home + Control · aggiornamenti gestiti dal produttore','Tado':'tado° · aggiornamenti automatici dal produttore','Sonoff':'eWeLink · serve il collegamento cloud per una nuova verifica','Shelly':'Verifica e aggiornamento in LAN','Electrolux':'Aggiornamenti gestiti da Electrolux'}
 
 
 def clean_text(value):
@@ -16,8 +16,9 @@ def clean_text(value):
 
 
 class Firmware:
-    def __init__(self,home,providers=None,lock_path=None):
+    def __init__(self,home,providers=None,lock_path=None,appliances=None):
         self.home,self.providers=home,providers;self.path=home.data/'firmware-status.json'
+        self.appliances = appliances
         self.records=read_json(self.path,{});self.records={k:v for k,v in self.records.items() if isinstance(k,str) and isinstance(v,dict)} if isinstance(self.records,dict) else {}
         self.task=None;self.phase='idle';self.progress=0;self.total=0;self.tokens={};self.active=None
         self.lock_path=Path(lock_path) if lock_path else Path(os.environ.get('CASA_UPDATE_SHARE',str(Path.home()/'.local/share/casa-control')))/'updater/update.lock'
@@ -37,6 +38,11 @@ class Firmware:
                 'room':d['room'],'model':d.get('model','—'),'available':self.home.available(d)})
         if any(d['brand']=='BTicino' for d in rows):
             rows.append({'key':'BTicino:gateway','id':'bt-gateway','brand':'BTicino','serial':'8a:27:a0:fe:f9:e8','name':'Gateway BTicino','room':'impianto','model':'K4500C','available':self.home.providers['BTicino']['status']=='online','aid':1,'is_gateway':True})
+        if self.appliances:
+            for d in self.appliances.snapshot()['devices']:
+                if d['brand'] != 'Electrolux':
+                    continue
+                rows.append(dict(d, key='Electrolux:'+d['key'], id=d['key'], available=d['fresh']))
         return rows
 
     def snapshot(self):
@@ -44,6 +50,14 @@ class Firmware:
         rows=[]
         for d in self.catalog():
             record=deepcopy(self.records.get(d['key'],{}))
+            if d['brand']=='Electrolux':
+                record = {
+                    'source':'API Electrolux' if d['fresh'] else 'Electrolux · dati salvati',
+                    'status':'vendor' if d['fresh'] else 'cached' if d.get('observed_at') else 'unreachable',
+                    'version_at':d.get('observed_at'),
+                    'message':'Ultima lettura cloud. Aggiornamenti gestiti da Electrolux.'
+                              if d.get('observed_at') else 'Nessuna versione disponibile',
+                }
             if d['brand']=='Sonoff' and not record.get('version'):
                 observed=cloud.get(d['serial'],{})
                 if observed:
@@ -68,6 +82,9 @@ class Firmware:
                 try:
                     if row['brand']=='Sonoff':
                         old.update(status='external',last_attempt_at=time.time(),message=VENDORS['Sonoff']);return
+                    if row['brand']=='Electrolux':
+                        await self.appliances.refresh()
+                        return
                     d=self.home.devices.get(row['id'],row)
                     result=await self.providers.firmware_inspect(d,check=True)
                     now=time.time();v=clean_text(result.get('version'))

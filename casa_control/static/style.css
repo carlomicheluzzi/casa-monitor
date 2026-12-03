@@ -81,3 +81,10 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
 .settings-body>.panel+.panel{margin-top:16px}
 
 .firmware-list{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin:16px 0}.firmware-row .section-heading{align-items:flex-start;gap:12px;flex-wrap:wrap}.firmware-row h3{margin-top:7px}.firmware-row .detail-item strong{overflow-wrap:anywhere;line-height:1.5}.firmware-row .detail-item small{display:block;line-height:1.5}.firmware-filter{max-width:280px}.firmware-list .details-grid{margin-bottom:10px}
+
+.appliance-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.appliance-card .section-heading{align-items:flex-start;flex-wrap:wrap;gap:12px}
+.appliance-card .section-heading h2{margin:5px 0 0}
+.appliance-card .appliance-state{color:var(--text);font-size:19px;font-weight:650;margin:14px 0}
+.appliance-card .detail-item strong{overflow-wrap:anywhere}
+@media(max-width:750px){.appliance-grid{grid-template-columns:minmax(0,1fr)}}

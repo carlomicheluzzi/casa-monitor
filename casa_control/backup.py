@@ -25,7 +25,9 @@ CONFIG_FILES = ('home-inventory.json','bticino/pairing.json','bticino/device-lab
  'sonoff/device-keys.json','tado/device-labels.json','casa-control/settings.json',
  'casa-control/assignments.json','casa-control/rooms.json','casa-control/shutters.json',
  'casa-control/scene-memory.json','casa-control/scene-jobs.json','casa-control/insights-settings.json',
- 'casa-control/firmware-status.json','casa-control/firmware-cloud-observations.json')
+ 'casa-control/firmware-status.json','casa-control/firmware-cloud-observations.json',
+ 'casa-control/electrolux-credentials.json','casa-control/electrolux-verification.json',
+ 'casa-control/bosch-verification.json')
 MAX_OUTBOX = 1024**3
 
 
