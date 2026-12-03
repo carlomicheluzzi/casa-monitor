@@ -20,6 +20,7 @@ Ricerca Refero effettivamente svolta: tre ricerche di stili (strumenti scuri, ca
 | Stato aggiornamenti e attivazione iniziale espliciti | Richiesta ufficio/casa; pannello Impostazioni esistente e ricerca Refero sopra | Riutilizzare details-grid, blu per Controlla, testo sul canale configurato e risultato dell'ultimo controllo; nessuna nuova palette o interruttore fittizio prima dell'attivazione |
 | Storico mensile con filtri e confronto | Richiesta bolletta; schermata Refero Steel usage d499ba7e-45e3-4365-be81-a2d756f9f775 riletta | Selezioni anno/mese/zona, dodici barre, CSV e qualità dei dati; colori e spaziature Casa Control, serie precedente neutra |
 | Area Scenari accessibile dalla Home | Richiesta pannello sulla porta; controlli e modali già approvati | Schede con singolo obiettivo, anteprima dei dispositivi e conferma; Esco/Rientro selettivi, Stop sempre raggiungibile, boiler non associati espliciti |
+| Screensaver luna e Bolzano | Foto IMG_3838.JPG dominante; Casa Control, stile Linear riletto e schermata Refero OneSoil a978a315-34a7-4da0-ac4b-57bede20f967 | Sfondo blu quasi nero, ora e disco lunare distinti, temperatura grande e tre giorni sintetici; priorità e filtri temporali del meteo da OneSoil, palette esistente, fonte e cache leggibili |
 
 ## Schermate e comportamento
 

@@ -25,6 +25,7 @@ NETWORK = web.AppKey('network', dict)
 PROVIDERS = web.AppKey('providers', Providers)
 INFLIGHT = web.AppKey('inflight', dict)
 SCENES = web.AppKey('scenes', object)
+WEATHER = web.AppKey('weather', object)
 
 
 def update_status(home):
@@ -77,6 +78,7 @@ async def state(request):
     result['network'] = request.app[NETWORK]
     result['updates'] = update_status(home)
     result['scenes'] = request.app[SCENES].snapshot()
+    result['ambient'] = request.app[WEATHER].snapshot()
     return web.json_response(result)
 
 
@@ -241,6 +243,8 @@ def create_app(home=None, live=True):
     app[INFLIGHT] = {'count': 0}
     from .scenes import Scenes
     app[SCENES] = Scenes(app[HOME],None)
+    from .weather import Weather
+    app[WEATHER] = Weather(app[HOME].data)
     app.add_routes([web.get('/', serve), web.get('/assets/{file}', serve), web.get('/api/state', state),
                     web.post('/api/devices/{did}/command', command), web.post('/api/devices/{did}/assignment', assignment),
                     web.post('/api/settings', settings), web.post('/api/rooms/{rid}', room_settings),
@@ -251,6 +255,7 @@ def create_app(home=None, live=True):
                     web.post('/api/scenes/stop',scene_stop)])
     async def context(app):
         if live:
+            await app[WEATHER].start()
             providers = Providers(app[HOME])
             app[PROVIDERS] = providers
             app[SCENES].providers = providers
@@ -258,6 +263,7 @@ def create_app(home=None, live=True):
             task = asyncio.create_task(network_task(app))
         yield
         await app[SCENES].close()
+        await app[WEATHER].close()
         if live:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
