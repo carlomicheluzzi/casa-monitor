@@ -109,6 +109,7 @@ function firmwareView() {
 }
 document.addEventListener('change',e=>{if(e.target.matches('[data-firmware-brand]')){firmwareBrand=e.target.value;render(true);}});
 document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||b.disabled)return;
+if(b.dataset.action==='appliances'){navigate('appliances');return;}
 if(b.dataset.action==='appliances-firmware'){settingsTab='firmware';firmwareBrand=S.firmware?.devices.some(d=>d.brand==='Electrolux')?'Electrolux':'all';navigate('settings');return;}
 if(b.dataset.action==='appliances-refresh'){
   b.disabled=true;
