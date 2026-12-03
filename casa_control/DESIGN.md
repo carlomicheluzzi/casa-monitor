@@ -66,3 +66,7 @@ Target dominante: impostazioni e inventario Casa Control già approvati, palette
 ## Cruscotto elettrodomestici
 
 Target dominante: la vista Stanze di Casa Control, con gli stessi pannelli, tipografia, griglia e stati. Lightdash (Refero afd725f0-1182-48bc-be7a-7e643412f1a9) conferma l'uso di superfici distinte e colore funzionale, mantenendo la palette Casa Control. La scheda Home Connect di IFTTT (78c9dbf0-8617-4b13-8c92-e2b116f5a925) offre il riferimento puntuale per accostare servizio e capacità. La pagina usa una scheda per apparecchio, con stato in evidenza e valori disponibili accanto all'ora della lettura. Su schermi stretti le schede si impilano. I dati del ciclo compaiono solo quando applicabili, i dati salvati sono marcati e le macchine in attesa di collegamento indicano il passo mancante.
+
+## Leggibilità dello standby sul touchscreen
+
+La foto del Raspberry e lo standby di Casa Control costituiscono il riferimento. Da CARROT Weather (Refero a231fa2e-621b-4fc8-9615-623c6ce7ade6) riprendiamo la gerarchia di giorno, icona e temperature. Sul pannello 1280 × 800 manteniamo tre colonne e portiamo icone a 60 px, massime a 24 px e minime a 19 px. Il focus della finestra di standby si indica sottolineando il testo di risveglio quando si naviga da tastiera.
