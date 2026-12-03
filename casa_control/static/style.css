@@ -79,3 +79,5 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
 
 @media(min-width:1001px){.review-columns{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}.review-columns>.panel:last-child{grid-column:auto}.review-columns>.panel{padding:18px}.review-items{max-height:360px;overflow-y:auto;scrollbar-width:thin;padding-right:4px}}
 .settings-body>.panel+.panel{margin-top:16px}
+
+.firmware-list{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin:16px 0}.firmware-row .section-heading{align-items:flex-start;gap:12px;flex-wrap:wrap}.firmware-row h3{margin-top:7px}.firmware-row .detail-item strong{overflow-wrap:anywhere;line-height:1.5}.firmware-row .detail-item small{display:block;line-height:1.5}.firmware-filter{max-width:280px}.firmware-list .details-grid{margin-bottom:10px}

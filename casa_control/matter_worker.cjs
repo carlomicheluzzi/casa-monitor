@@ -82,6 +82,15 @@ async function command(msg) {
   const state=await reading(id);
   if((action==='setpoint' && state.setpoint_c!==value)||(action==='mode' && state.mode!==value)) throw Error('Stato richiesto non confermato');
 }
+async function firmware(msg) {
+  const id=msg.node_id;
+  if(!labels[id]||labels[id].serial_number!==msg.serial)throw Error('Dispositivo non riconosciuto');
+  const {node}=await prepare(id),basic=node.getRootClusterClient(BasicInformationCluster);
+  let value=await get(basic,'SoftwareVersionString');
+  if(!value)value=await get(basic,'SoftwareVersion');
+  if(!['string','number'].includes(typeof value))throw Error('Versione non disponibile');
+  return String(value).slice(0,100);
+}
 async function main(){
   await controller.start();
   emit({type:'ready'});
@@ -89,7 +98,7 @@ async function main(){
   const lines=readline.createInterface({input:process.stdin});
   lines.on('line',line=>{
     let msg; try {msg=JSON.parse(line);} catch{return;}
-    exclusive(msg.node_id,()=>command(msg)).then(()=>emit({type:'reply',request_id:msg.request_id,ok:true}))
+    exclusive(msg.node_id,()=>msg.action==='firmware'?firmware(msg):command(msg)).then(value=>emit({type:'reply',request_id:msg.request_id,ok:true,...(msg.action==='firmware'?{firmware:value}:{})}))
       .catch(()=>emit({type:'reply',request_id:msg.request_id,ok:false,message:'Comando Matter non confermato. Controlla il dispositivo prima di riprovare.'}));
   });
   lines.on('close',shutdown);

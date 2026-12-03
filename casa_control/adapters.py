@@ -1,4 +1,4 @@
-"""Local-only providers. Starting/polling never sends actuator writes."""
+"""Local providers. Starting/polling never sends actuator or firmware writes."""
 import asyncio
 import ipaddress
 import json
@@ -350,6 +350,50 @@ class Providers:
             if not reply.get('ok'): raise ValueError(reply.get('message', 'Comando Matter non confermato'))
         else:
             raise ValueError('Dispositivo di sola lettura')
+
+    async def firmware_inspect(self,d,check=False):
+        """Version reads only; check=True asks the Shelly server for availability."""
+        brand=d['brand']
+        if brand=='Shelly':
+            host=lan_address(self.shelly_hosts.get(d['serial'],''))
+            async with self.session.get(f'http://{host}/shelly',allow_redirects=False) as response:identity=await bounded_json(response)
+            if identity.get('type')!='SHEM' or identity.get('mac','').lower()!=d['serial']:raise ValueError('Identità Shelly inattesa')
+            if check:
+                async with self.session.get(f'http://{host}/ota/check',allow_redirects=False) as response:await bounded_json(response)
+                await asyncio.sleep(2)
+            async with self.session.get(f'http://{host}/ota',allow_redirects=False) as response:ota=await bounded_json(response)
+            return {'version':identity.get('fw'),'has_update':ota.get('has_update') if type(ota.get('has_update')) is bool else None,
+                    'offered_version':ota.get('new_version'),'state':ota.get('status'),'source':'Shelly · API locale'}
+        if brand=='BTicino':
+            async with self.bt_lock:
+                if not self.bt_pairing:await self.bt_connect()
+                from bticino_probe import short_type
+                accessories=await asyncio.wait_for(self.bt_pairing.list_accessories_and_characteristics(),20)
+                a=next((a for a in accessories if a['aid']==d['aid']),None)
+                if not a:raise ValueError('Accessorio non disponibile')
+                values={short_type(c['type']):c.get('value') for s in a['services'] if short_type(s['type'])=='3E' for c in s['characteristics']}
+                if not d.get('is_gateway') and values.get('30')!=d['serial']:raise ValueError('Seriale HomeKit inatteso')
+                return {'version':values.get('52'),'source':'HomeKit · lettura locale'}
+        if brand=='Tado':
+            if not self.matter or self.matter.returncode is not None:raise ValueError('Matter non disponibile')
+            self.request_id+=1;rid=self.request_id;future=asyncio.get_running_loop().create_future();self.pending[rid]=future
+            self.matter.stdin.write((json.dumps({'request_id':rid,'node_id':d['node_id'],'serial':d['serial'],'action':'firmware'})+'\n').encode());await self.matter.stdin.drain()
+            try:reply=await asyncio.wait_for(future,60)
+            finally:self.pending.pop(rid,None)
+            if not reply.get('ok'):raise ValueError('Versione Matter non disponibile')
+            return {'version':reply.get('firmware'),'source':'Matter · lettura locale'}
+        raise ValueError('Verifica locale non disponibile per questo produttore')
+
+    async def firmware_update(self,d,before,expected):
+        # Only the two commissioned Gen1 EMs; no URL, beta or arbitrary RPC payload.
+        if d['brand']!='Shelly' or d.get('model')!='Shelly EM':raise ValueError('Aggiornamento locale non supportato')
+        current=await self.firmware_inspect(d,check=True)
+        if current.get('version')!=before or current.get('offered_version')!=expected or current.get('has_update') is not True or current.get('state')=='updating':
+            raise ValueError('La versione proposta è cambiata: ripeti la verifica')
+        host=lan_address(self.shelly_hosts[d['serial']])
+        async with self.session.get(f'http://{host}/ota?update=true',allow_redirects=False) as response:
+            return await bounded_json(response)
+
 
     async def close(self):
         self.closing = True

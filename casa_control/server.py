@@ -28,6 +28,7 @@ SCENES = web.AppKey('scenes', object)
 WEATHER = web.AppKey('weather', object)
 INSIGHTS = web.AppKey('insights', object)
 MAINTENANCE = web.AppKey('maintenance', object)
+FIRMWARE = web.AppKey('firmware', object)
 
 
 def update_status(home):
@@ -43,7 +44,7 @@ async def health(request):
 
 
 async def update_readiness(request):
-    return web.json_response({'ready': request.app[INFLIGHT]['count'] == 0 and not request.app[SCENES].active and not request.app[SCENES].stopping and idle_state(request.app[HOME].snapshot())})
+    return web.json_response({'ready': request.app[INFLIGHT]['count'] == 0 and not request.app[FIRMWARE].busy and not request.app[SCENES].active and not request.app[SCENES].stopping and idle_state(request.app[HOME].snapshot())})
 
 
 @web.middleware
@@ -86,6 +87,7 @@ async def state(request):
     from .insights import departure
     result['departure'] = departure(result, result['scenes'])
     result['maintenance'] = request.app[MAINTENANCE].snapshot()
+    result['firmware'] = request.app[FIRMWARE].snapshot()
     return web.json_response(result)
 
 
@@ -252,6 +254,28 @@ async def backup_start(request):
     return web.json_response({'ok':True,'message':'Backup richiesto. Attende tapparelle ferme e comandi completati.'})
 
 
+async def firmware_audit(request):
+    value=await payload(request)
+    if value!={}:raise ValueError('Richiesta audit non valida')
+    if not request.app[FIRMWARE].providers:raise ValueError('Collegamenti firmware non disponibili')
+    request.app[FIRMWARE].audit()
+    return web.json_response({'ok':True},status=202)
+
+
+async def firmware_preview(request):
+    value=await payload(request)
+    if not isinstance(value,dict) or set(value)!={'key'} or not isinstance(value['key'],str):raise ValueError('Dispositivo firmware non valido')
+    return web.json_response(await request.app[FIRMWARE].preview(value['key']))
+
+
+async def firmware_start(request):
+    value=await payload(request)
+    if not isinstance(value,dict) or set(value)!={'token'} or not isinstance(value['token'],str):raise ValueError('Conferma firmware non valida')
+    if request.app[INFLIGHT]['count'] or request.app[SCENES].active or request.app[SCENES].stopping or update_json(request.app[HOME].data/'update-maintenance.json').get('until',0)>time.time():raise ValueError('Attendi il completamento delle operazioni in corso')
+    request.app[FIRMWARE].start_update(value['token'])
+    return web.json_response({'ok':True},status=202)
+
+
 async def serve(request):
     name = request.match_info.get('file', 'index.html')
     if name not in ('index.html', 'app.js', 'style.css', 'manifest.webmanifest'):
@@ -272,6 +296,8 @@ def create_app(home=None, live=True):
     from .maintenance import Maintenance
     app[INSIGHTS] = Insights(app[HOME])
     app[MAINTENANCE] = Maintenance(app[HOME])
+    from .firmware import Firmware
+    app[FIRMWARE] = Firmware(app[HOME])
     app.add_routes([web.get('/', serve), web.get('/assets/{file}', serve), web.get('/api/state', state),
                     web.post('/api/devices/{did}/command', command), web.post('/api/devices/{did}/assignment', assignment),
                     web.post('/api/settings', settings), web.post('/api/rooms/{rid}', room_settings),
@@ -281,12 +307,14 @@ def create_app(home=None, live=True):
                     web.post('/api/scenes/preview',scene_preview),web.post('/api/scenes/start',scene_start),
                     web.post('/api/scenes/stop',scene_stop),
                     web.post('/api/insights/settings',insights_settings),
-                    web.post('/api/maintenance/backup',backup_start)])
+                    web.post('/api/maintenance/backup',backup_start),
+                    web.post('/api/firmware/audit',firmware_audit),web.post('/api/firmware/preview',firmware_preview),web.post('/api/firmware/start',firmware_start)])
     async def context(app):
         if live:
             await app[WEATHER].start()
             providers = Providers(app[HOME])
             app[PROVIDERS] = providers
+            app[FIRMWARE].providers = providers
             app[SCENES].providers = providers
             await providers.start()
             task = asyncio.create_task(network_task(app))
@@ -297,6 +325,7 @@ def create_app(home=None, live=True):
                     await asyncio.sleep(15)
             observations_task = asyncio.create_task(observations())
         yield
+        await app[FIRMWARE].close()
         await app[SCENES].close()
         await app[WEATHER].close()
         if live:
