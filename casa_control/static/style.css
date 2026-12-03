@@ -47,8 +47,8 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
 
 /* Bolzano ambient screen: user reference, local moon and dated forecast. */
 /* Lock the page scroll while the overlay is visible, preserving its offset. */
-:root:has(#standby:not([hidden])){overflow:hidden}
-#standby{background:#080e17;color:#e5edf6;padding:32px;gap:0;cursor:pointer;text-align:left;overflow:hidden}
+:root:has(#standby:not([hidden])){overflow:hidden;overscroll-behavior:none}
+#standby{background:#080e17;color:#e5edf6;padding:32px;gap:0;cursor:pointer;text-align:left;overflow:clip;touch-action:none}
 /* The full-screen region receives programmatic focus. Keep its cue inside the screen. */
 #standby:focus{outline:none}
 #standby:focus-visible .sleep-hint{text-decoration:underline;text-underline-offset:4px}
