@@ -1,6 +1,7 @@
 """Whole-home tado° X actions. The provider owns the boost timer and schedule."""
 import asyncio
 import json
+import logging
 import re
 import time
 
@@ -15,6 +16,7 @@ HOPS = 'https://hops.tado.com'
 ACCOUNT = 'https://my.tado.com/api/v2/me'
 QUICK_ACTIONS = {'boost': 'boost', 'resume': 'resumeSchedule'}
 BOOST_SECONDS = 30 * 60
+LOGGER = logging.getLogger(__name__)
 
 
 class TadoError(Exception):
@@ -27,8 +29,10 @@ def session():
     return aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10))
 
 
-async def request(client, method, url, *, token=None, data=None):
+async def request(client, method, url, *, token=None, data=None, quick_action=False):
     headers = {'Authorization': f'Bearer {token}'} if token else {}
+    if quick_action:
+        headers['Content-Type'] = 'application/json'
     try:
         async with client.request(method, url, data=data, headers=headers, allow_redirects=False) as response:
             if response.status == 429:
@@ -38,11 +42,21 @@ async def request(client, method, url, *, token=None, data=None):
                 content.extend(chunk)
                 if len(content) > 262144:
                     raise TadoError('Risposta Tado troppo grande.')
-            body = json.loads(content) if content else {}
-            if not isinstance(body, dict):
-                raise TadoError('Risposta Tado non valida.')
-            return response.status, body
-    except (aiohttp.ClientError, TimeoutError, ValueError):
+            # Tado X quick actions may confirm with HTTP 200 and no payload.
+            if not content.strip():
+                return response.status, {'status': 'success'} if quick_action and response.status == 200 else {}
+            try:
+                body = json.loads(content)
+            except ValueError:
+                body = None
+            if isinstance(body, dict):
+                return response.status, body
+            if response.status >= 400:
+                return response.status, {}
+            LOGGER.warning('Tado: risposta %s non riconosciuta (HTTP %d).', method, response.status)
+            raise TadoError('Risposta Tado non riconosciuta. Controlla l’app Tado prima di riprovare.')
+    except (aiohttp.ClientError, TimeoutError) as exc:
+        LOGGER.warning('Tado: richiesta %s interrotta (%s).', method, type(exc).__name__)
         raise TadoError('Risposta Tado non disponibile. Controlla l’app Tado prima di riprovare.') from None
 
 
@@ -191,12 +205,16 @@ class TadoActions:
         async with self.lock:
             async with session() as client:
                 value = await self.access(client)
-                url = f"{HOPS}/homes/{value['home_id']}/quickActions/{QUICK_ACTIONS[action]}"
-                status, reply = await request(client, 'POST', url, token=value['access_token'])
+                url = f"{HOPS}/homes/{value['home_id']}/quickActions/{QUICK_ACTIONS[action]}?ngsw-bypass=true"
+                status, reply = await request(client, 'POST', url, token=value['access_token'], quick_action=True)
                 if status == 401:
                     self.reconnect = True
                     raise TadoError('Accesso Tado scaduto. Collega di nuovo l’account.', 409)
-                if status != 204 and (status != 200 or reply.get('status') != 'success'):
+                confirmed = status == 204 or status == 200 and (
+                    reply.get('status') == 'success' or reply.get('success') is True
+                )
+                if not confirmed:
+                    LOGGER.warning('Tado: comando %s non confermato (HTTP %d).', action, status)
                     raise TadoError('Comando non confermato da Tado. Controlla l’app Tado prima di riprovare.')
             # This is the last action accepted from Casa Control, not a readback
             # of the room states. The schedule and end of boost belong to Tado.

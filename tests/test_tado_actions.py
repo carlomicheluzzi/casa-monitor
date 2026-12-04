@@ -1,10 +1,11 @@
+from contextlib import asynccontextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, patch
 
-from casa_control.tado_actions import ACCOUNT, HOPS, LOGIN, TadoActions, TadoError
+from casa_control.tado_actions import ACCOUNT, HOPS, LOGIN, TadoActions, TadoError, request
 from casa_control.model import write_json
 
 
@@ -53,8 +54,8 @@ class TadoQuickActionTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone((await self.actions.command('resume'))['boost_until'])
         self.assertEqual(self.actions.snapshot()['last_action'], 'resume')
         self.assertEqual([x.args[2] for x in request.await_args_list],
-                         [LOGIN+'/token', HOPS+'/homes/42/quickActions/boost',
-                          HOPS+'/homes/42/quickActions/boost', HOPS+'/homes/42/quickActions/resumeSchedule'])
+                         [LOGIN+'/token', HOPS+'/homes/42/quickActions/boost?ngsw-bypass=true',
+                          HOPS+'/homes/42/quickActions/boost?ngsw-bypass=true', HOPS+'/homes/42/quickActions/resumeSchedule?ngsw-bypass=true'])
         self.assertIn('rotated', self.actions.credentials_path.read_text())
 
     @patch('casa_control.tado_actions.request', new_callable=AsyncMock)
@@ -67,6 +68,32 @@ class TadoQuickActionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(request.await_count, 1)
         self.assertFalse(self.actions.configured)
         self.assertIsNone(self.actions.snapshot()['boost_until'])
+
+
+class TadoResponseTests(unittest.IsolatedAsyncioTestCase):
+    async def response(self, status, content, *, quick_action):
+        async def chunks(size):
+            yield content
+
+        @asynccontextmanager
+        async def send(method, url, **kwargs):
+            if quick_action:
+                self.assertEqual(kwargs['headers']['Content-Type'], 'application/json')
+            yield SimpleNamespace(status=status, content=SimpleNamespace(iter_chunked=chunks))
+
+        return await request(SimpleNamespace(request=send), 'POST', HOPS, quick_action=quick_action)
+
+    async def test_empty_200_is_a_quick_action_confirmation_only(self):
+        for body in (b'', b' \r\n'):
+            self.assertEqual(await self.response(200, body, quick_action=True), (200, {'status': 'success'}))
+        self.assertEqual(await self.response(200, b'', quick_action=False), (200, {}))
+
+    async def test_unexpected_content_and_http_errors_are_not_success(self):
+        with self.assertLogs('casa_control.tado_actions', 'WARNING'):
+            with self.assertRaises(TadoError):
+                await self.response(200, b'<html>Unexpected response</html>', quick_action=True)
+        self.assertEqual(await self.response(401, b'Unauthorized', quick_action=True), (401, {}))
+        self.assertEqual(await self.response(204, b'', quick_action=True), (204, {}))
 
 
 if __name__ == '__main__':
