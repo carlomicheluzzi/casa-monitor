@@ -15,6 +15,7 @@ from . import VERSION
 from .model import Home, ROOT, DEFAULTS, validate_settings, write_json
 from .adapters import Providers, bounded_json
 from .tado_actions import TadoActions, TadoError
+from .home_connect import HomeConnectError
 from .updater import (FEED_URL, TARGET, verify_manifest, download, version,
                       read_json as update_json, idle_state)
 
@@ -47,7 +48,7 @@ async def health(request):
 
 
 async def update_readiness(request):
-    return web.json_response({'ready': request.app[INFLIGHT]['count'] == 0 and not request.app[FIRMWARE].busy and not request.app[APPLIANCES].lock.locked() and not request.app[SCENES].active and not request.app[SCENES].stopping and idle_state(request.app[HOME].snapshot())})
+    return web.json_response({'ready': request.app[INFLIGHT]['count'] == 0 and not request.app[FIRMWARE].busy and not request.app[APPLIANCES].busy and not request.app[SCENES].active and not request.app[SCENES].stopping and idle_state(request.app[HOME].snapshot())})
 
 
 @web.middleware
@@ -300,6 +301,27 @@ async def appliances_refresh(request):
     return web.json_response(request.app[APPLIANCES].snapshot())
 
 
+async def home_connect_link(request):
+    action = request.match_info['action']
+    value = await payload(request)
+    if not isinstance(value, dict) or (
+        action == 'begin' and set(value) - {'client_id'} or action == 'verify' and value
+    ) or action not in ('begin','verify'):
+        raise ValueError('Richiesta Home Connect non valida')
+    app = request.app
+    if update_json(app[HOME].data/'update-maintenance.json').get('until', 0) > time.time():
+        return web.json_response({'error':'Aggiornamento in corso. Riprova tra poco.'}, status=409)
+    app[INFLIGHT]['count'] += 1
+    try:
+        connect = app[APPLIANCES].bosch
+        result = await connect.begin(value.get('client_id')) if action == 'begin' else await connect.finish()
+        return web.json_response(result)
+    except HomeConnectError as exc:
+        return web.json_response({'error':str(exc)}, status=409)
+    finally:
+        app[INFLIGHT]['count'] -= 1
+
+
 async def firmware_preview(request):
     value=await payload(request)
     if not isinstance(value,dict) or set(value)!={'key'} or not isinstance(value['key'],str):raise ValueError('Dispositivo firmware non valido')
@@ -350,6 +372,7 @@ def create_app(home=None, live=True):
                     web.post('/api/scenes/stop',scene_stop),
                     web.post('/api/insights/settings',insights_settings),
                     web.post('/api/maintenance/backup',backup_start),web.post('/api/appliances/refresh',appliances_refresh),
+                    web.post('/api/appliances/bosch/link/{action}',home_connect_link),
                     web.post('/api/firmware/audit',firmware_audit),web.post('/api/firmware/preview',firmware_preview),web.post('/api/firmware/start',firmware_start)])
     async def context(app):
         if live:

@@ -6,6 +6,7 @@ from urllib.parse import quote
 
 import aiohttp
 
+from .home_connect import ACTIVE as BOSCH_ACTIVE, MODEL as BOSCH_MODEL, HomeConnect
 from .model import number, read_json, write_json
 
 ELECTROLUX_API = 'https://api.developer.electrolux.one/api/v1'
@@ -38,6 +39,7 @@ class CloudError(Exception):
 class ApplianceMonitor:
     def __init__(self, data):
         self.data = data
+        self.bosch = HomeConnect(data)
         self.credentials = data / 'electrolux-credentials.json'
         self.cache = data / 'electrolux-verification.json'
         saved = obj(read_json(self.cache, {}))
@@ -90,9 +92,11 @@ class ApplianceMonitor:
                 rows.append(dict(reading, key=key, type=kind, brand='Electrolux', name=name, model=model,
                                  room='bagno-gloria', fresh=bool(fresh), error=self.errors.get(kind)))
         bosch = obj(read_json(self.data / 'bosch-verification.json', {}))
-        rows.append({'key':'lavastoviglie', 'brand':'Bosch', 'name':'Lavastoviglie', 'room':'cucina',
-                     'model':label(bosch.get('model')), 'module_version':label(bosch.get('module_version')),
-                     'observed_at':bosch.get('observed_at'), 'fresh':False})
+        live_bosch = self.bosch.snapshot()
+        rows.append(dict(live_bosch, key='lavastoviglie', brand='Bosch', name='Lavastoviglie',
+                         room='cucina', model=label(bosch.get('model')) or BOSCH_MODEL,
+                         module_version=label(bosch.get('module_version')),
+                         detected_at=bosch.get('observed_at')))
         rows.append({'key':'frigo', 'brand':'Liebherr', 'name':'Frigorifero', 'room':'cucina', 'fresh':False})
         return {'configured':self.configured, 'status':self.status, 'devices':rows}
 
@@ -177,7 +181,14 @@ class ApplianceMonitor:
             'cycles':count(reported.get('totalCycleCounter'),1000000), 'alerts':self.alerts(reported.get('alerts')),
         }
 
+    @property
+    def busy(self):
+        return self.lock.locked() or self.bosch.lock.locked()
+
     async def refresh(self):
+        await asyncio.gather(self.refresh_electrolux(), self.bosch.refresh())
+
+    async def refresh_electrolux(self):
         async with self.lock:
             now = time.monotonic()
             if now < self.retry_after or (self.last_attempt and now-self.last_attempt < 30):
@@ -224,4 +235,6 @@ class ApplianceMonitor:
                 await self.refresh()
             running = any(r.get('connection')=='connected' and r.get('state') in ACTIVE_CYCLE
                           for r in self.rows.values())
-            await asyncio.sleep(90 if running else 300)
+            dishwasher = self.bosch.snapshot()
+            bosch_running = dishwasher['fresh'] and dishwasher.get('state') in BOSCH_ACTIVE
+            await asyncio.sleep(90 if running or bosch_running else 300)

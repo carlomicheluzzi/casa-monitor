@@ -61,6 +61,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
 const applianceStates = {
   OFF:'Spento', IDLE:'In attesa', RUNNING:'Ciclo in corso', PAUSED:'In pausa',
   END_OF_CYCLE:'Ciclo terminato', READY_TO_START:'Pronto', DELAYED_START:'Partenza programmata',
+  ACTION_REQUIRED:'Intervento richiesto', ERROR:'Errore', ABORTING:'Interruzione in corso',
 };
 
 function details(items) {
@@ -70,13 +71,17 @@ function details(items) {
 
 function applianceCard(a) {
   const title = `<div><small>${esc(a.brand)}${a.model?' · '+esc(a.model):''}</small><h2>${esc(a.name)}</h2></div>`;
-  if(a.brand !== 'Electrolux') {
-    const status = a.observed_at ? 'Identificata in rete' : 'Da identificare';
-    const note = a.brand === 'Bosch' ? 'Per programma e stato serve il collegamento Home Connect.' :
-      'Modello e connessione da verificare in Liebherr SmartDevice.';
-    return `<article class="panel appliance-card"><div class="section-heading">${title}<span class="pill warning">${status}</span></div>
-      <p>${note}</p>${a.module_version?details([['Versione annunciata in rete',a.module_version]]):''}
-      ${a.observed_at?`<p class="dialog-note">Rilevata il ${operationDate(a.observed_at)}</p>`:''}</article>`;
+  const bosch = a.brand === 'Bosch';
+  if (!bosch && a.brand !== 'Electrolux') {
+    return `<article class="panel appliance-card"><div class="section-heading">${title}<span class="pill warning">Da identificare</span></div>
+      <p>Modello e connessione da verificare in Liebherr SmartDevice.</p></article>`;
+  }
+  if (bosch && (!a.configured || a.cloud_status === 'authorization')) {
+    return `<article class="panel appliance-card"><div class="section-heading">${title}<span class="pill warning">Da collegare</span></div>
+      <p>Collega Home Connect per vedere programma e tempo residuo.</p>
+      ${a.module_version?details([['Versione annunciata in rete',a.module_version]]):''}
+      <div class="form-actions"><button class="btn primary" data-action="bosch-link">${a.configured?'Ricollega':'Collega'} Home Connect</button></div>
+    </article>`;
   }
   const link = a.fresh?'Online':a.error?'Lettura non riuscita':a.connection==='disconnected'?'Offline':'Da verificare';
   const state = applianceStates[a.state] || a.state || 'Stato non disponibile';
@@ -88,7 +93,7 @@ function applianceCard(a) {
   if (Number.isFinite(a.cycles)) fields.push(['Cicli registrati',String(a.cycles)]);
   if (Array.isArray(a.alerts)) fields.push(['Avvisi',a.alerts.length?a.alerts.join(', '):'Nessuno']);
   return `<article class="panel appliance-card"><div class="section-heading">${title}<span class="pill ${a.fresh?'online':'warning'}">${link}</span></div>
-    <p class="appliance-state">${a.fresh?'':'Ultimo stato · '}${esc(state)}</p>${details(fields)}
+    <p class="appliance-state">${bosch&&a.connection==='disconnected'?'Lavastoviglie non raggiungibile':`${a.fresh||!a.state?'':'Ultimo stato · '}${esc(state)}`}</p>${details(fields)}
     <p class="dialog-note">${a.observed_at?`${a.fresh?'Lettura cloud':'Dati salvati · letti dal cloud'} il ${operationDate(a.observed_at)}`:'In attesa della prima lettura'}</p></article>`;
 }
 
@@ -96,12 +101,50 @@ function appliancesView() {
   const a = S.appliances || {devices:[]};
   const notes = {authorization:'Accesso Electrolux da ricollegare.',offline:'Cloud Electrolux non raggiungibile. Le letture salvate restano visibili.',
     partial:'Una delle letture Electrolux non è disponibile.',checking:'Lettura dei dispositivi in corso.'};
-  const refresh = a.configured?`<button class="btn primary" data-action="appliances-refresh" ${a.status==='checking'?'disabled':''}>${icon('refresh')}Aggiorna stati</button>`:'';
+  const bosch = a.devices.find(d=>d.brand==='Bosch');
+  const refresh = a.configured||bosch?.configured?`<button class="btn primary" data-action="appliances-refresh" ${a.status==='checking'||bosch?.busy?'disabled':''}>${icon('refresh')}Aggiorna stati</button>`:'';
   return header('Elettrodomestici','Stato e letture di lavanderia e cucina.',refresh+btn('Firmware','appliances-firmware','devices'))+
     (notes[a.status]?`<p class="alert" role="status">${notes[a.status]}</p>`:'')+
     `<div class="appliance-grid">${a.devices.map(applianceCard).join('')}</div>`;
 }
 
+function showBoschLink() {
+  const configured=S.appliances?.devices.find(d=>d.brand==='Bosch')?.configured;
+  modal('Collega Home Connect','Accesso in sola lettura alla lavastoviglie Bosch.',`
+    <form data-form="bosch-link">
+      <label class="field">Client ID del portale Home Connect
+        <input name="client_id" type="text" minlength="64" maxlength="64" spellcheck="false"
+          autocomplete="off" autocapitalize="off" ${configured?'placeholder="Lascia vuoto per riusare quello salvato"':'required'}>
+      </label>
+      <div class="form-actions"><button class="btn primary" type="submit">Ottieni il codice</button></div>
+    </form>`);
+}
+async function beginBoschLink(identifier) {
+  const result = await api('appliances/bosch/link/begin',identifier?{client_id:identifier}:{});
+  modal('Autorizza Home Connect','Apri il link e inserisci il codice con il tuo account Home Connect.',`
+    <p class="device-link-code">${esc(result.code)}</p>
+    <p><a href="${esc(result.url)}" target="_blank" rel="noopener noreferrer">Apri Home Connect</a></p>
+    <p id="bosch-link-status" class="page-description" role="status">Dopo avere autorizzato l’accesso, premi «Verifica collegamento».</p>
+    <div class="form-actions"><button class="btn primary" data-action="bosch-link-verify">Verifica collegamento</button></div>`);
+}
+async function verifyBoschLink(button) {
+  button.disabled=true;
+  const status=$('#bosch-link-status');
+  try {
+    const result=await api('appliances/bosch/link/verify',{});
+    if(result.linked){
+      $('#dialog').close();
+      toast('Lavastoviglie collegata a Home Connect.');
+      await poll();
+    }else{
+      status.textContent=result.message;
+    }
+  }catch(err){
+    status.textContent=err.message;
+  }finally{
+    button.disabled=false;
+  }
+}
 let firmwareBrand='all';
 function firmwareView() {
   const f=S.firmware||{devices:[],busy:false};
@@ -130,6 +173,8 @@ function firmwareView() {
 document.addEventListener('change',e=>{if(e.target.matches('[data-firmware-brand]')){firmwareBrand=e.target.value;render(true);}});
 document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||b.disabled)return;
 if(b.dataset.action==='appliances'){navigate('appliances');return;}
+if(b.dataset.action==='bosch-link')return showBoschLink();
+if(b.dataset.action==='bosch-link-verify')return verifyBoschLink(b);
 if(b.dataset.action==='appliances-firmware'){settingsTab='firmware';firmwareBrand=S.firmware?.devices.some(d=>d.brand==='Electrolux')?'Electrolux':'all';navigate('settings');return;}
 if(b.dataset.action==='appliances-refresh'){
   b.disabled=true;
@@ -231,7 +276,7 @@ async function heatingAction(button){
     const result=await api(`tado/actions/${action}`,{});
     if(action==='link'){
       modal('Collega Tado','Apri la pagina di accesso Tado anche dal telefono e inserisci il codice.',`
-        <p class="tado-link-code">${esc(result.code)}</p>
+        <p class="device-link-code">${esc(result.code)}</p>
         <p><a href="${esc(result.url)}" target="_blank" rel="noopener noreferrer">login.tado.com/oauth2/device</a></p>
         <p id="tado-link-status" role="status" class="page-description">Dopo avere autorizzato Casa Control, premi «Verifica collegamento».</p>
         <div class="form-actions"><button class="btn primary" data-heating="verify">Verifica collegamento</button></div>`);
@@ -306,7 +351,7 @@ if(action==='scenes'||action==='departure'||nav.some(n=>n[0]===action))return na
 if(action==='close-dialog')return $('#dialog').close();if(action==='sleep')return sleep();if(action==='fullscreen'){try{document.fullscreenElement?await document.exitFullscreen():await document.documentElement.requestFullscreen();}catch{toast('Schermo intero non disponibile in questa finestra.');}return;}if(action==='lights'){deviceFilter='Luci accese';return navigate('devices');}if(action==='energy-settings'){settingsTab='energy';return navigate('settings');}if(action==='sound'){unlockAudio();sound();return toast('Due segnali brevi. Verifica anche il volume e gli altoparlanti del display.');}if(action==='network-open'||action==='update-check'){b.disabled=true;try{const r=await api(action==='network-open'?'network/open':'updates/check',{});if(action==='update-check'){updateMessage=r.message;$('#update-result').textContent=r.message;}else toast(r.message);}catch(e){toast(e.message);}b.disabled=false;}});
 document.addEventListener('input',e=>{const form=e.target.closest('form');if(form&&$('#main').contains(form))form.dataset.dirty='true';if(e.target.id==='brightness')$('#brightness-value').textContent=e.target.value+'%';});
 document.addEventListener('change',async e=>{const form=e.target.closest('form');if(form&&$('#main').contains(form))form.dataset.dirty='true';const rid=e.target.dataset.roomZone;if(rid){try{await api(`rooms/${rid}`,{zone:e.target.value?Number(e.target.value):null});toast('Zona della stanza salvata.');await poll();}catch(err){toast(err.message);}}});
-document.addEventListener('submit',async e=>{const f=e.target;if(!f.dataset.form)return;e.preventDefault();const button=f.querySelector('button[type=submit]');button.disabled=true;const data=Object.fromEntries(new FormData(f));try{if(f.dataset.form==='assignment'){await api(`devices/${f.dataset.id}/assignment`,data);$('#dialog').close();toast('Nome e stanza salvati.');await poll();}else if(f.dataset.form==='insights'){await api('insights/settings',{enabled:data.enabled==='true',ratio:Number(data.ratio),extra_w:Number(data.extra_w),duration_minutes:Number(data.duration_minutes)});$('#dialog').close();toast('Avvisi salvati.');await poll();}else if(['setpoint','brightness'].includes(f.dataset.form)){const action=f.dataset.form;const ok=await send(f.dataset.id,action,Number(data.target??data.brightness));if(ok)$('#dialog').close();}else{const values={};for(const [k,v]of Object.entries(data))values[k]=k==='panel_name'?v:['audio_enabled','standby_enabled'].includes(k)?v==='true':Number(v);await api('settings',values);delete f.dataset.dirty;toast('Impostazioni salvate.');await poll();}}catch(err){toast(err.message);}finally{button.disabled=false;}});
+document.addEventListener('submit',async e=>{const f=e.target;if(!f.dataset.form)return;e.preventDefault();const button=f.querySelector('button[type=submit]');button.disabled=true;const data=Object.fromEntries(new FormData(f));try{if(f.dataset.form==='bosch-link'){await beginBoschLink(data.client_id.trim());}else if(f.dataset.form==='assignment'){await api(`devices/${f.dataset.id}/assignment`,data);$('#dialog').close();toast('Nome e stanza salvati.');await poll();}else if(f.dataset.form==='insights'){await api('insights/settings',{enabled:data.enabled==='true',ratio:Number(data.ratio),extra_w:Number(data.extra_w),duration_minutes:Number(data.duration_minutes)});$('#dialog').close();toast('Avvisi salvati.');await poll();}else if(['setpoint','brightness'].includes(f.dataset.form)){const action=f.dataset.form;const ok=await send(f.dataset.id,action,Number(data.target??data.brightness));if(ok)$('#dialog').close();}else{const values={};for(const [k,v]of Object.entries(data))values[k]=k==='panel_name'?v:['audio_enabled','standby_enabled'].includes(k)?v==='true':Number(v);await api('settings',values);delete f.dataset.dirty;toast('Impostazioni salvate.');await poll();}}catch(err){toast(err.message);}finally{button.disabled=false;}});
 $('#dialog').addEventListener('click',e=>{if(e.target===$('#dialog')){const r=$('#dialog').getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)$('#dialog').close();}});
 const hash=location.hash.slice(1);if(hash.startsWith('room/')){route='room';roomId=hash.slice(5);}else if(['scenes','departure','appliances'].includes(hash)||nav.some(n=>n[0]===hash))route=hash;
 poll();setInterval(poll,3000);setInterval(()=>{if(!S)return;const clock=$('.clock');if(clock)clock.textContent=new Date().toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'});if(sleeping)renderAmbient();if(S.settings.standby_enabled&&!sleeping&&route!=='settings'&&!$('#dialog').open&&Date.now()-lastInteraction>S.settings.standby_seconds*1000&&S.energy.status!=='alarm')sleep();},1000);
