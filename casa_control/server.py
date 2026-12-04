@@ -14,6 +14,7 @@ from aiohttp import web
 from . import VERSION
 from .model import Home, ROOT, DEFAULTS, validate_settings, write_json
 from .adapters import Providers, bounded_json
+from .tado_actions import TadoActions, TadoError
 from .updater import (FEED_URL, TARGET, verify_manifest, download, version,
                       read_json as update_json, idle_state)
 
@@ -30,6 +31,7 @@ INSIGHTS = web.AppKey('insights', object)
 MAINTENANCE = web.AppKey('maintenance', object)
 FIRMWARE = web.AppKey('firmware', object)
 APPLIANCES = web.AppKey('appliances', object)
+TADO_ACTIONS = web.AppKey('tado_actions', TadoActions)
 
 
 def update_status(home):
@@ -83,6 +85,7 @@ async def state(request):
     result['updates'] = update_status(home)
     result['scenes'] = request.app[SCENES].snapshot()
     result['ambient'] = request.app[WEATHER].snapshot()
+    result['tado_actions'] = request.app[TADO_ACTIONS].snapshot()
     request.app[INSIGHTS].observe(result)
     result['insights'] = request.app[INSIGHTS].snapshot(result)
     from .insights import departure
@@ -103,6 +106,8 @@ async def command(request):
     if (request.app[SCENES].active or request.app[SCENES].stopping) and value != {'action':'shutter','value':'stop'}:
         return web.json_response({'error':'Scenario in corso: attendi oppure ferma le tapparelle.'},status=409)
     device = home.validate_command(request.match_info['did'], value)
+    if device['brand'] == 'Tado' and request.app[TADO_ACTIONS].lock.locked():
+        return web.json_response({'error': 'Attendi il completamento dell’operazione Tado in corso.'}, status=409)
     request.app[INFLIGHT]['count'] += 1
     try:
         await request.app[PROVIDERS].command(device, value)
@@ -114,6 +119,31 @@ async def command(request):
         request.app[INFLIGHT]['count'] -= 1
     home.log(device['name'], value['action'], True)
     return web.json_response({'ok': True, 'message': 'Stato confermato dal dispositivo'})
+
+
+async def tado_action(request):
+    value = await payload(request)
+    action = request.match_info['action']
+    if value != {} or action not in ('link', 'verify', 'boost', 'resume'):
+        raise ValueError('Funzione rapida Tado non valida')
+    app = request.app
+    if (app[INFLIGHT]['count'] or app[SCENES].active or app[SCENES].stopping or app[FIRMWARE].busy
+            or update_json(app[HOME].data/'update-maintenance.json').get('until', 0) > time.time()):
+        return web.json_response({'error': 'Attendi il completamento delle operazioni in corso.'}, status=409)
+    app[INFLIGHT]['count'] += 1
+    try:
+        actions = app[TADO_ACTIONS]
+        if action == 'link':
+            result = await actions.begin_link()
+        elif action == 'verify':
+            result = await actions.finish_link()
+        else:
+            result = await actions.command(action)
+        return web.json_response(result)
+    except TadoError as exc:
+        return web.json_response({'error': str(exc)}, status=exc.status)
+    finally:
+        app[INFLIGHT]['count'] -= 1
 
 
 async def settings(request):
@@ -296,6 +326,7 @@ def create_app(home=None, live=True):
     app[HOME] = home or Home()
     app[NETWORK] = {'status': 'waiting', 'platform': platform.system()}
     app[INFLIGHT] = {'count': 0}
+    app[TADO_ACTIONS] = TadoActions(app[HOME])
     from .scenes import Scenes
     app[SCENES] = Scenes(app[HOME],None)
     from .weather import Weather
@@ -311,6 +342,7 @@ def create_app(home=None, live=True):
     app.add_routes([web.get('/', serve), web.get('/assets/{file}', serve), web.get('/api/state', state),
                     web.post('/api/devices/{did}/command', command), web.post('/api/devices/{did}/assignment', assignment),
                     web.post('/api/settings', settings), web.post('/api/rooms/{rid}', room_settings),
+                    web.post('/api/tado/actions/{action}', tado_action),
                     web.post('/api/network/open', network_settings), web.post('/api/updates/check', update_check),
                     web.get('/api/health', health), web.get('/api/update-readiness', update_readiness)])
     app.add_routes([web.get('/api/energy/history',energy_history),web.get('/api/energy/export.csv',energy_csv),
