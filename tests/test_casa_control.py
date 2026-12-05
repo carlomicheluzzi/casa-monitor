@@ -127,6 +127,27 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.client.get('/api/state',headers={'Host':'external.example'})).status,403)
         self.assertEqual((await self.client.get('/assets/device-keys.json')).status,404)
 
+    async def test_standby_schedule_defaults_validation_and_persistence(self):
+        state = await (await self.client.get('/api/state')).json()
+        self.assertEqual(state['standby_schedule'], {'start': '00:00', 'end': '06:00'})
+        path = '/api/settings/standby'
+        schedule = {'start': '22:30', 'end': '07:15'}
+        self.assertEqual((await self.client.post(path, json=schedule)).status, 403)
+        headers = {'X-Casa-Token': self.token}
+        self.assertEqual((await self.client.post(path, json=schedule, headers=headers)).status, 200)
+        for invalid in ('24:00', '7:15', '07:60', '07:15', True):
+            with self.subTest(start=invalid):
+                result = await self.client.post(path, json=dict(schedule, start=invalid), headers=headers)
+                self.assertEqual(result.status, 400)
+        state = await (await self.client.get('/api/state')).json()
+        self.assertEqual(state['standby_schedule'], schedule)
+        reloaded = Home(Path(self.tmp.name))
+        try:
+            self.assertEqual(reloaded.standby_schedule, schedule)
+            self.assertEqual(reloaded.settings, DEFAULTS)
+        finally:
+            reloaded.history.close()
+
     async def test_ambiguous_actuation_is_not_retried_or_claimed_successful(self):
         self.fake.command.side_effect=asyncio.TimeoutError()
         response=await self.client.post('/api/devices/light/command',json={'action':'on','value':True},headers={'X-Casa-Token':self.token})

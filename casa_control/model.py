@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 import json
 import math
 from pathlib import Path
+import re
 import sqlite3
 import time
 from . import VERSION
@@ -21,6 +22,7 @@ ROOMS = [
 DEFAULTS = {'limit_w': 4500, 'warning_w': 4000, 'hysteresis_w': 200,
             'standby_seconds': 120, 'standby_enabled': True, 'audio_enabled': False,
             'panel_name': 'Casa', 'automatic_shedding': False}
+DEFAULT_STANDBY_SCHEDULE = {'start': '00:00', 'end': '06:00'}
 TTL = {'BTicino': 45, 'Sonoff': 60, 'Tado': 300, 'Shelly': 15}
 
 
@@ -61,12 +63,30 @@ def validate_settings(value):
     return result
 
 
+def validate_standby_schedule(value):
+    if not isinstance(value, dict) or set(value) != {'start', 'end'}:
+        raise ValueError('Indica l’inizio e la fine della fascia oraria')
+    if any(not isinstance(hour, str) or not re.fullmatch(r'(?:[01][0-9]|2[0-3]):[0-5][0-9]', hour)
+           for hour in value.values()):
+        raise ValueError('Inserisci orari validi nel formato HH:MM')
+    if value['start'] == value['end']:
+        raise ValueError('Scegli due orari diversi')
+    return value
+
+
 class Home:
     def __init__(self, private=PRIVATE, data=None):
         self.private = Path(private)
         self.data = Path(data) if data else self.private / 'casa-control'
         self.data.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.settings = validate_settings(read_json(self.data/'settings.json', DEFAULTS))
+        self.standby_schedule_path = self.data/'standby-schedule.json'
+        try:
+            self.standby_schedule = validate_standby_schedule(
+                read_json(self.standby_schedule_path, DEFAULT_STANDBY_SCHEDULE)
+            )
+        except ValueError:
+            self.standby_schedule = DEFAULT_STANDBY_SCHEDULE.copy()
         self.assignments = read_json(self.data/'assignments.json', {})
         self.room_overrides = read_json(self.data/'rooms.json', {})
         self.shutter_settings = read_json(self.data/'shutters.json', {})
@@ -251,6 +271,7 @@ class Home:
         if samples and sampled[-1] != samples[-1]: sampled.append(samples[-1])
         return {'at': now, 'version': VERSION, 'project': 'Casa Control', 'rooms': rooms, 'devices': devices,
                 'providers': self.providers, 'energy': self.energy(), 'settings': self.settings,
+                'standby_schedule': self.standby_schedule,
                 'history': sampled, 'events': self.events[-20:][::-1], 'room_options': [{'id': r[0], 'name': r[1]} for r in ROOMS]}
 
     def log(self, name, action, success):

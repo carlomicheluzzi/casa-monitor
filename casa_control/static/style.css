@@ -53,6 +53,16 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
 #standby:focus{outline:none}
 #standby:focus-visible .sleep-hint{text-decoration:underline;text-underline-offset:4px}
 #standby .ambient-screen{width:min(1180px,100%);height:100%;display:flex;flex-direction:column;justify-content:center;gap:24px}
+#standby[data-mode=quiet]{background:#070a0e}
+#standby[data-mode=quiet] .ambient-screen{align-items:center;text-align:center;gap:16px}
+#standby[data-mode=quiet] .sleep-time{color:#93a2b3;font-size:clamp(54px,min(14vw,20vh),140px);margin:0}
+#standby[data-mode=quiet] .sleep-hint{color:#78889a;font-size:clamp(15px,2.1vh,18px)}
+.standby-settings{margin-top:20px}
+.standby-settings h3{margin:0}
+.standby-settings p{margin:8px 0 16px}
+.standby-hours{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px}
+.standby-hours .field{width:min(160px,calc((100% - 12px)/2));margin:0}
+.standby-hours input{width:100%;min-width:0;color-scheme:dark;font-variant-numeric:tabular-nums}
 .ambient-top,.ambient-bottom{display:flex;justify-content:space-between;align-items:center;gap:20px}
 .ambient-date{text-transform:capitalize;font-size:21px;color:#c5d5e5}
 .ambient-label{font-size:14px;letter-spacing:1.1px;color:#a6bad0}

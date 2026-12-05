@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 
 from aiohttp import web
 from . import VERSION
-from .model import Home, ROOT, DEFAULTS, validate_settings, write_json
+from .model import Home, ROOT, DEFAULTS, validate_settings, validate_standby_schedule, write_json
 from .adapters import Providers, bounded_json
 from .tado_actions import TadoActions, TadoError
 from .home_connect import HomeConnectError
@@ -154,6 +154,14 @@ async def settings(request):
     updated = validate_settings(dict(home.settings, **value))
     write_json(home.data/'settings.json', updated)
     home.settings = updated
+    return web.json_response({'ok': True})
+
+
+async def standby_schedule(request):
+    home = request.app[HOME]
+    schedule = validate_standby_schedule(await payload(request))
+    write_json(home.standby_schedule_path, schedule)
+    home.standby_schedule = schedule
     return web.json_response({'ok': True})
 
 
@@ -363,7 +371,8 @@ def create_app(home=None, live=True):
     app[FIRMWARE] = Firmware(app[HOME], appliances=app[APPLIANCES])
     app.add_routes([web.get('/', serve), web.get('/assets/{file}', serve), web.get('/api/state', state),
                     web.post('/api/devices/{did}/command', command), web.post('/api/devices/{did}/assignment', assignment),
-                    web.post('/api/settings', settings), web.post('/api/rooms/{rid}', room_settings),
+                    web.post('/api/settings', settings), web.post('/api/settings/standby', standby_schedule),
+                    web.post('/api/rooms/{rid}', room_settings),
                     web.post('/api/tado/actions/{action}', tado_action),
                     web.post('/api/network/open', network_settings), web.post('/api/updates/check', update_check),
                     web.get('/api/health', health), web.get('/api/update-readiness', update_readiness)])
