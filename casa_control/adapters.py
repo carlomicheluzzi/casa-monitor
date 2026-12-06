@@ -42,6 +42,7 @@ class Providers:
         self.request_id = 0
         self.closing = False
         self.shelly_hosts = read_json(home.data/'shelly-hosts.json', {})
+        self.submeter_hosts = dict(home.submeter_hosts)
         self.bt_needs_discovery = False
         from .shutters import Shutters
         self.shutters = Shutters(self)
@@ -83,23 +84,27 @@ class Providers:
         for brand, interval, poll in [('Shelly', 4, self.shelly_poll), ('BTicino', 5, self.bticino_poll),
                                       ('Sonoff', 15, self.sonoff_poll)]:
             self.tasks.append(asyncio.create_task(self.loop(brand, interval, poll)))
+        if self.submeter_hosts:
+            self.tasks.append(asyncio.create_task(self.loop('Shelly', 4, self.shelly_submeters_poll, kind='submeter')))
         self.tasks.append(asyncio.create_task(self.start_matter()))
 
-    async def loop(self, brand, interval, poll):
+    async def loop(self, brand, interval, poll, kind=None):
         while not self.closing:
             try:
                 await poll()
             except asyncio.CancelledError:
                 raise
             except Exception:
-                self.home.provider(brand, False)
+                if kind is None:
+                    self.home.provider(brand, False)
                 for d in self.home.devices.values():
-                    if d['brand'] == brand: self.home.fail(d['id'])
+                    if d['brand'] == brand and (d['kind'] == kind or kind is None and d['kind'] != 'submeter'):
+                        self.home.fail(d['id'])
             await asyncio.sleep(interval)
 
     async def shelly_poll(self):
         async def one(serial):
-            group = [d for d in self.home.devices.values() if d['brand'] == 'Shelly' and d['serial'] == serial]
+            group = [d for d in self.home.devices.values() if d['kind'] == 'meter' and d['serial'] == serial]
             try:
                 if serial not in self.shelly_hosts:
                     from .lan import addresses
@@ -125,9 +130,51 @@ class Providers:
                 self.shelly_hosts.pop(serial, None)
                 for d in group: self.home.fail(d['id'])
                 return False
-        results = await asyncio.gather(*(one(serial) for serial in {d['serial'] for d in self.home.devices.values() if d['brand'] == 'Shelly'}))
+        meters = {d['serial'] for d in self.home.devices.values() if d['kind'] == 'meter'}
+        results = await asyncio.gather(*(one(serial) for serial in meters))
         self.home.provider('Shelly', bool(results) and all(results), None if all(results) else 'Uno o più misuratori non rispondono in LAN')
         self.home.record_energy()
+
+    async def shelly_submeters_poll(self):
+        await asyncio.gather(*(self.poll_shelly_submeter(serial) for serial in self.submeter_hosts))
+
+    async def read_shelly_submeter(self, serial, endpoint):
+        host = lan_address(endpoint)
+        async with self.session.get(f'http://{host}/shelly', allow_redirects=False) as response:
+            identity = await bounded_json(response)
+        if (not isinstance(identity, dict) or identity.get('gen') != 4 or identity.get('model') != 'S4SW-001P16EU'
+                or identity.get('id') != f'shelly1pmg4-{serial}'):
+            raise ValueError('Identità Shelly 1PM inattesa')
+        async with self.session.get(f'http://{host}/rpc/Switch.GetStatus?id=0',
+                                    allow_redirects=False) as response:
+            switch = await bounded_json(response)
+        if (not isinstance(switch, dict) or switch.get('id') != 0
+                or type(switch.get('output')) is not bool or not number(switch.get('apower'))):
+            raise ValueError('Lettura del canale Shelly non valida')
+        energy = switch.get('aenergy')
+        wh = energy.get('total') if isinstance(energy, dict) else None
+        return {'power_w': switch['apower'], 'relay_on': switch['output'],
+                'energy_kwh': wh/1000 if number(wh) and wh >= 0 else None}
+
+    async def poll_shelly_submeter(self, serial):
+        did = f'1pm-{serial}'
+        current = self.submeter_hosts[serial]
+        try:
+            state = await self.read_shelly_submeter(serial, current)
+        except (aiohttp.ClientError, OSError, ValueError):
+            from .lan import addresses
+            candidates = await asyncio.to_thread(addresses, f'shelly1pmg4-{serial}.local.')
+            host = next((address for address in candidates if ':' not in address and address != current), None)
+            if not host:
+                self.home.fail(did)
+                return
+            try:
+                state = await self.read_shelly_submeter(serial, host)
+            except (aiohttp.ClientError, OSError, ValueError):
+                self.home.fail(did)
+                return
+            self.submeter_hosts[serial] = host
+        self.home.update(did, state)
 
     async def bt_connect(self):
         from aiohomekit.characteristic_cache import CharacteristicCacheMemory

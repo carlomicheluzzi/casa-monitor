@@ -90,6 +90,7 @@ class Home:
         self.assignments = read_json(self.data/'assignments.json', {})
         self.room_overrides = read_json(self.data/'rooms.json', {})
         self.shutter_settings = read_json(self.data/'shutters.json', {})
+        self.submeter_hosts = {}
         self.devices = {}
         self.providers = {brand: {'status': 'waiting', 'message': 'Connessione in corso'} for brand in TTL}
         self.events = []
@@ -134,6 +135,25 @@ class Home:
             else:
                 continue
             self.add(d)
+        self.load_shelly_submeters()
+
+    def load_shelly_submeters(self):
+        config = read_json(self.data/'shelly-submeters.json', {})
+        if not isinstance(config, dict):
+            return
+        existing = {d['serial'] for d in self.devices.values() if d['brand'] == 'Shelly'}
+        room_ids = {room[0] for room in ROOMS}
+        for serial, spec in config.items():
+            if not re.fullmatch(r'[0-9a-f]{12}', serial) or serial in existing or not isinstance(spec, dict):
+                continue
+            name, room, host = (spec.get(key) for key in ('name', 'room', 'host'))
+            if not isinstance(name, str) or not name.strip() or len(name) > 60:
+                continue
+            if not isinstance(room, str) or room not in room_ids or not isinstance(host, str):
+                continue
+            self.submeter_hosts[serial] = host
+            self.add(dict(id=f'1pm-{serial}', brand='Shelly', kind='submeter',
+                          name=name.strip(), room=room, serial=serial, model='Shelly 1PM Gen4'))
 
     def add(self, device):
         saved = self.assignments.get(device['id'], {})
@@ -202,7 +222,7 @@ class Home:
 
     def assign(self, did, value):
         d = self.devices.get(did)
-        if not d or d['kind'] == 'meter' or not isinstance(value, dict) or set(value) != {'name', 'room'}:
+        if not d or d['kind'] in ('meter', 'submeter') or not isinstance(value, dict) or set(value) != {'name', 'room'}:
             raise ValueError('Associazione non valida')
         if value['room'] not in {r[0] for r in ROOMS} or not isinstance(value['name'], str) or not 1 <= len(value['name'].strip()) <= 60:
             raise ValueError('Nome o stanza non validi')
@@ -245,7 +265,7 @@ class Home:
             enabled = bool(self.shutter_config(d))
             devices.append({**deepcopy(d), 'available': fresh, 'age_s': age, 'shutter_enabled': enabled,
                             'status': 'online' if fresh else 'offline' if d['error'] else 'stale' if d['last_success'] else 'waiting',
-                            'controllable': (fresh or d['brand'] == 'Sonoff' and now-d.get('last_transport_success', 0)<TTL['Sonoff']) and d['kind'] != 'meter' and (d['kind'] != 'blind' or enabled)})
+                            'controllable': (fresh or d['brand'] == 'Sonoff' and now-d.get('last_transport_success', 0)<TTL['Sonoff']) and d['kind'] not in ('meter', 'submeter') and (d['kind'] != 'blind' or enabled)})
         rooms = []
         for rid, name, icon, _ in ROOMS:
             members = [d for d in devices if d['room'] == rid]

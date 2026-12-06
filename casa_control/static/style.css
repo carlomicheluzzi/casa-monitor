@@ -169,6 +169,8 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
 .appliance-card .section-heading h2{margin:5px 0 0}
 .appliance-card .appliance-state{color:var(--text);font-size:19px;font-weight:650;margin:14px 0}
 .appliance-card .detail-item strong{overflow-wrap:anywhere}
+.submeter-section{margin:24px 0}
+.submeter-section .section-heading h3{margin:5px 0 0}
 @media(max-width:750px){.appliance-grid{grid-template-columns:minmax(0,1fr)}}
 
 /* Tado quick actions on the home screen. */

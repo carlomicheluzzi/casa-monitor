@@ -31,6 +31,8 @@ class Firmware:
     def catalog(self):
         seen=set();rows=[]
         for d in self.home.devices.values():
+            if d.get('kind') == 'submeter':
+                continue
             key=d['brand']+':'+d['serial']
             if key in seen:continue
             seen.add(key);rows.append({'key':key,'id':d['id'],'brand':d['brand'],'serial':d['serial'],
