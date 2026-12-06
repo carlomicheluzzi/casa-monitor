@@ -90,11 +90,19 @@ void loop() {
     cloud.tick(millis(),connection.state==casa::Connection::Online,&localReadings,&options);
     static uint32_t lastDemo=0,lastDisplay=0;
     if(energyCommand.action==casa::EnergyAction::ToggleDemo) {demo=!demo;lastDemo=0;}
+    local.pauseBoilers(demo||updates.maintenance()||connection.state!=casa::Connection::Online);
     if(energyCommand.action==casa::EnergyAction::Scenario) {scenario=energyCommand.scenario;lastDemo=0;}
     if(energyCommand.action==casa::EnergyAction::Mute) (demo?simulation:cloud.live).mute(millis());
     if(energyCommand.action==casa::EnergyAction::TestAudio) audio.test();
     bool saveFailed=false;
-    if(energyCommand.action==casa::EnergyAction::SaveConfig) saveFailed=!cloud.saveConfig(energyCommand.config);
+    if(energyCommand.action==casa::EnergyAction::SaveConfig) {
+        local.pauseBoilers(true);
+        saveFailed=!cloud.saveConfig(energyCommand.config);
+        if(!saveFailed) {
+            localRevision=cloud.revision();
+            local.configure(options,cloud.live.config);
+        }
+    }
     if(demo&&(!lastDemo||uint32_t(millis()-lastDemo)>=3000)) {
         simulation.configure(cloud.live.config);simulation.simulate(scenario,millis());lastDemo=millis();
     }

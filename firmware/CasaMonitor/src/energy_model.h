@@ -13,6 +13,8 @@ struct EnergyConfig {
     double limit=4500, warning=4000, hysteresis=200;
     uint32_t staleSeconds=90, muteSeconds=120;
     bool mappingConfirmed=false, audioEnabled=true;
+    bool boilerShedding=false;
+    std::array<unsigned,2> boilerWatts{};
     std::array<MeterSource,METER_COUNT> sources{{
         {"Zona 1 · Luce","485519d9cf2f","emeters[1]",0},
         {"Zona 2 · Luce","485519d9502e","emeters[1]",1},

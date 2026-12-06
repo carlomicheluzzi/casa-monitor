@@ -32,6 +32,9 @@ run([cc,"-std=c99","-O0","-I",CJSON,"-c",CJSON/"cJSON.c","-o",BUILD/"cJSON.o"])
 run([cpp,"-std=c++17","-Wall","-Wextra","-Werror",*common,
      FW/"tests/test_energy.cpp",SRC/"energy_model.cpp",BUILD/"cJSON.o","-o",BUILD/"test_energy"])
 run([BUILD/"test_energy"])
+run([cpp,"-std=c++17","-Wall","-Wextra","-Werror",*common,
+     FW/"tests/test_boiler_shedding.cpp",SRC/"energy_model.cpp",BUILD/"cJSON.o","-o",BUILD/"test_boiler_shedding"])
+run([BUILD/"test_boiler_shedding"])
 
 fixtures(BUILD)
 run([cpp,"-std=c++17","-Wall","-Wextra","-Werror",*common,"-I","/opt/homebrew/opt/openssl@3/include",

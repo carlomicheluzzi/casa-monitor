@@ -1,4 +1,5 @@
 #include "local_service.h"
+#include "boiler_shedding.h"
 #include "crypto_util.h"
 #include <WiFi.h>
 #include <ESPmDNS.h>
@@ -18,7 +19,7 @@ public:
     size_t write(const uint8_t *v,size_t n)override{if(data.size()+n>24576||uint32_t(millis()-started)>2000)return 0;data.append(reinterpret_cast<const char *>(v),n);return n;}
     int available()override{return 0;}int read()override{return -1;}int peek()override{return -1;}void flush()override{}
 };
-int get(Node &node,const char *path,bool identity,std::string &body){
+int requestLocal(Node &node,const char *path,bool identity,std::string &body,const char *payload=nullptr){
     if(node.endpoint.host.empty()||!localHostAllowed(node.endpoint.host))return -1;
     for(unsigned attempt=0;attempt<2;++attempt){
         NetworkClient client;HTTPClient http;http.setConnectTimeout(400);http.setTimeout(700);http.setReuse(false);http.setFollowRedirects(HTTPC_DISABLE_FOLLOW_REDIRECTS);
@@ -28,11 +29,12 @@ int get(Node &node,const char *path,bool identity,std::string &body){
         if(!identity&&node.verified&&!node.endpoint.password.empty()){
             if(node.endpoint.generation==1)http.setAuthorization(node.endpoint.user.c_str(),node.endpoint.password.c_str());
             else if(!node.challenge.empty()){
-                auto authorization=digestAuthorization(node.challenge,"GET",path,node.endpoint.user,node.endpoint.password,std::to_string(esp_random()),++node.nonceCount);
+                auto authorization=digestAuthorization(node.challenge,payload?"POST":"GET",path,node.endpoint.user,node.endpoint.password,std::to_string(esp_random()),++node.nonceCount);
                 if(authorization.empty()){http.end();return 401;}http.addHeader("Authorization",authorization.c_str());
             }
         }
-        int code=http.GET();
+        if(payload)http.addHeader("Content-Type","application/json");
+        int code=payload?http.POST(payload):http.GET();
         if(code==401&&!identity&&attempt==0&&node.endpoint.generation!=1&&!node.endpoint.password.empty()){
             node.challenge=http.header("WWW-Authenticate").c_str();node.nonceCount=0;http.end();continue;
         }
@@ -44,7 +46,7 @@ int get(Node &node,const char *path,bool identity,std::string &body){
 bool identify(Node &node){
     node.verified=false;
     std::string body;int generation=0;std::string model;
-    if(get(node,"/shelly",true,body)!=200){node.status="Non raggiungibile";return false;}
+    if(requestLocal(node,"/shelly",true,body)!=200){node.status="Non raggiungibile";return false;}
     if(!parseLocalIdentity(body.c_str(),node.endpoint.id,generation,model)){node.status="Identificativo diverso: host rifiutato";return false;}
     if(node.endpoint.id.empty()){
         auto *root=cJSON_Parse(body.c_str());auto *id=cJSON_GetObjectItemCaseSensitive(root,"mac");if(!cJSON_IsString(id))id=cJSON_GetObjectItemCaseSensitive(root,"id");
@@ -53,6 +55,45 @@ bool identify(Node &node){
     node.endpoint.generation=generation;node.model=model=="SHEM"?"Shelly EM":model;
     if(node.model.empty())node.model=generation==1?"Shelly Gen1":"Shelly Gen"+std::to_string(generation);
     node.verified=true;node.status="Identificato";return true;
+}
+BoilerRelay boilerRelay(const std::string &body,bool statusObject) {
+    auto *root=cJSON_Parse(body.c_str());
+    auto *status=statusObject?cJSON_GetObjectItemCaseSensitive(root,"switch:0"):root;
+    auto field=[&](const char *name){return cJSON_GetObjectItemCaseSensitive(status,name);};
+    auto *id=field("id"),*output=field("output"),*tag=field("tag");
+    const bool ready=cJSON_IsNumber(id)&&id->valuedouble==0&&cJSON_IsBool(output)
+        &&!field("timer_started_at")&&!cJSON_GetArraySize(field("errors"));
+    BoilerRelay result{ready,cJSON_IsTrue(output),cJSON_IsString(tag)?tag->valuestring:""};
+    cJSON_Delete(root);
+    return result;
+}
+
+bool automaticOnDisabled(Node &node) {
+    std::string body;
+    if(requestLocal(node,"/rpc/Switch.GetConfig?id=0",false,body)!=200)return false;
+    auto *root=cJSON_Parse(body.c_str());
+    bool disabled=cJSON_IsFalse(cJSON_GetObjectItemCaseSensitive(root,"auto_on"));
+    cJSON_Delete(root);
+    return disabled;
+}
+
+BoilerRelay readBoilerRelay(Node &node) {
+    std::string body;
+    if(requestLocal(node,"/rpc/Switch.GetStatus?id=0",false,body)!=200)return {};
+    return boilerRelay(body,false);
+}
+
+bool setBoilerRelay(Node &node,bool on,const std::string &tag) {
+    const auto request=std::string("{\"id\":0,\"on\":")+(on?"true":"false")+",\"tag\":\""+tag+"\"}";
+    std::string body;
+    if(requestLocal(node,"/rpc/Switch.Set",false,body,request.c_str())!=200)return false;
+    auto *root=cJSON_Parse(body.c_str());
+    auto *previous=cJSON_GetObjectItemCaseSensitive(root,"was_on");
+    const bool changed=cJSON_IsBool(previous)&&cJSON_IsTrue(previous)!=on;
+    cJSON_Delete(root);
+    if(!changed)return false;
+    auto relay=readBoilerRelay(node);
+    return relay.known&&relay.on==on&&relay.tag==tag;
 }
 void addCatalog(const Node &node,std::vector<MeterSource> &catalog){
     auto add=[&](const char *channel){for(const auto &s:catalog)if(s.device==node.endpoint.id&&s.source==channel)return;catalog.push_back({node.model,node.endpoint.id,channel,-1});};
@@ -66,15 +107,17 @@ void LocalService::snapshot(RawReadings &r,std::vector<LocalDeviceView> &v,std::
 void LocalService::entry(void *self){static_cast<LocalService *>(self)->task();}
 void LocalService::task(){
     uint32_t observed=0,lastScan=0;bool mdns=false;std::vector<Node> nodes;RawReadings raw{};std::vector<MeterSource> inventory;std::vector<std::string> candidates;
+    BoilerShedding shedding;
+    std::array<BoilerRelay,2> relays{};
     for(;;){
         DeviceOptions cfg;EnergyConfig plan;uint32_t gen;
         xSemaphoreTake(mutex,portMAX_DELAY);cfg=options;plan=energy;gen=generation;xSemaphoreGive(mutex);
-        if(gen!=observed){observed=gen;nodes.clear();raw={};inventory.clear();std::set<std::string> ids;
+        if(gen!=observed){observed=gen;nodes.clear();raw={};inventory.clear();shedding={};relays={};std::set<std::string> ids;
             for(const auto &s:plan.sources)if(!s.device.empty())ids.insert(s.device);
             for(const auto &d:cfg.devices)ids.insert(d.id);
             for(const auto &id:ids){Node n;n.endpoint.id=id;for(const auto &d:cfg.devices)if(d.id==id)n.endpoint=d;nodes.push_back(n);}
         }
-        if(!cfg.localEnabled||WiFi.status()!=WL_CONNECTED){if(mdns&&WiFi.status()!=WL_CONNECTED){MDNS.end();mdns=false;}vTaskDelay(pdMS_TO_TICKS(250));continue;}
+        if(!cfg.localEnabled||WiFi.status()!=WL_CONNECTED){if(mdns&&WiFi.status()!=WL_CONNECTED){MDNS.end();mdns=false;}shedding.evaluate(plan,raw,relays,millis(),true);vTaskDelay(pdMS_TO_TICKS(250));continue;}
         if(!mdns)mdns=MDNS.begin("casa-energia");
         if(scanRequested.exchange(false)||uint32_t(millis()-lastScan)>=60000){lastScan=millis();
             for(const char *service:{"_http","_shelly"}){
@@ -106,10 +149,34 @@ void LocalService::task(){
             addCatalog(node,inventory);
             bool needed=false;for(const auto &s:plan.sources)if(s.device==node.endpoint.id)needed=true;
             if(!needed){node.status="Trovato · non associato";node.retryMs=60000;continue;}
-            std::string body;int code=get(node,node.endpoint.generation==1?"/status":"/rpc/Shelly.GetStatus",false,body);
+            std::string body;int code=requestLocal(node,node.endpoint.generation==1?"/status":"/rpc/Shelly.GetStatus",false,body);
             node.retryMs=cfg.pollMs;
             if(code==200&&parseLocalStatus(body.c_str(),node.endpoint.id,node.endpoint.generation,plan,millis(),cfg.localStaleMs,raw))node.status="Locale collegato";
             else {node.status=code==401?"Password necessaria o errata":"Lettura locale non riuscita";node.retryMs=code==401?30000:cfg.pollMs;}
+            if(plan.boilerShedding&&node.model=="S4SW-001P16EU") {
+                for(size_t i=0;i<relays.size();++i)
+                    if(plan.sources[i+4].device==node.endpoint.id&&plan.sources[i+4].source=="switch:0")
+                        relays[i]=code==200?boilerRelay(body,true):BoilerRelay{};
+            }
+        }
+        auto action=shedding.evaluate(plan,raw,relays,millis(),boilersPaused.load());
+        if(action.index>=0) {
+            const auto idx=action.index;
+            auto node=std::find_if(nodes.begin(),nodes.end(),[&](const Node &n){return n.endpoint.id==plan.sources[idx+4].device;});
+            if(node!=nodes.end()&&identify(*node)&&node->model=="S4SW-001P16EU"&&automaticOnDisabled(*node)) {
+                relays[idx]=readBoilerRelay(*node);
+                auto checked=shedding.evaluate(plan,raw,relays,millis(),boilersPaused.load());
+                xSemaphoreTake(mutex,portMAX_DELAY);bool sameConfig=gen==generation;xSemaphoreGive(mutex);
+                if(sameConfig&&!boilersPaused.load()&&checked.index==idx&&checked.on==action.on
+                        &&relays[idx].known&&relays[idx].on!=checked.on) {
+                    const auto tag=std::string("cc-")+std::to_string(esp_random());
+                    shedding.begin(checked,millis());
+                    bool ok=setBoilerRelay(*node,checked.on,tag);
+                    if(ok&&!checked.on)shedding.confirmOff(checked,plan,tag,millis());
+                    relays[idx]={};
+                    raw[idx+4]={};
+                }
+            }
         }
         std::vector<LocalDeviceView> v;for(const auto &n:nodes)v.push_back({n.endpoint,n.model,n.status});
         xSemaphoreTake(mutex,portMAX_DELAY);if(gen==generation){readings=raw;views=std::move(v);catalog=inventory;}xSemaphoreGive(mutex);

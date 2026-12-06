@@ -48,6 +48,12 @@ static lv_obj_t *findText(lv_obj_t *root,const std::string &needle) {
     for(uint32_t i=0;i<lv_obj_get_child_cnt(root);++i)if(auto *o=findText(lv_obj_get_child(root,i),needle))return o;
     return nullptr;
 }
+static lv_obj_t *findWidget(lv_obj_t *root,const lv_obj_class_t &type) {
+    if(lv_obj_check_type(root,&type)&&visible(root))return root;
+    for(uint32_t i=0;i<lv_obj_get_child_cnt(root);++i)
+        if(auto *child=findWidget(lv_obj_get_child(root,i),type))return child;
+    return nullptr;
+}
 
 int main(int argc,char **argv) {
     CHECK(argc==2);
@@ -179,6 +185,17 @@ int main(int argc,char **argv) {
     click(ui.energy.testButton);CHECK(ui.energy.takeRequest().action==EnergyAction::TestAudio);
     click(ui.energy.demoButton);CHECK(ui.energy.takeRequest().action==EnergyAction::ToggleDemo);
     ui.showSettings();click(ui.energy.settingsButton);layout();render(out+"/energy-settings.ppm");
+    auto *monitorTabs=findWidget(lv_scr_act(),lv_tabview_class);
+    CHECK(monitorTabs);
+    lv_tabview_set_act(monitorTabs,3,LV_ANIM_OFF);layout();
+    auto *automation=lv_obj_get_child(lv_tabview_get_content(monitorTabs),3);
+    auto *boilerFlag=findWidget(automation,lv_checkbox_class);
+    CHECK(boilerFlag);CHECK(!lv_obj_has_state(boilerFlag,LV_STATE_CHECKED));
+    CHECK(!lv_obj_has_state(boilerFlag,LV_STATE_DISABLED));
+    fitsScreen(boilerFlag);
+    CHECK(findText(automation,"30 min"));
+    fitsScreen(findText(automation,"Boiler Gloria"));
+    render(out+"/energy-boiler-automation.ppm");
     ui.energy.closeOverlay();ui.showNetwork();CHECK(ui.networkVisible());
     DeviceUi device;DeviceOptions opt;opt.devices.push_back({"aabbccddeeff","192.168.1.8","admin","retained-secret",4});UpdateView update;
     device.init(ui.settingsPanel());device.update(opt,{{opt.devices[0],"Shelly 1PM Gen4","Locale collegato"}},update);

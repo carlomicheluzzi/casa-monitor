@@ -37,6 +37,18 @@ std::string validateEnergyConfig(const EnergyConfig &c) {
         if(!identities.insert(s.device+"/"+s.source).second)
             return "Lo stesso canale non può essere contato o assegnato due volte.";
     }
+    bool boilerConfigured=false;
+    for(size_t i=0;i<c.boilerWatts.size();++i) {
+        const auto watts=c.boilerWatts[i];
+        if(watts&&(watts<100||watts>3680)) return "Potenza di targa boiler: 100–3680 W, oppure campo vuoto.";
+        if(!c.boilerShedding||!watts) continue;
+        const auto &source=c.sources[i+4];
+        if(source.source!="switch:0"||source.device.empty()||watts>=c.limit-c.hysteresis)
+            return "Verifica canale e potenza di targa dei boiler abilitati.";
+        boilerConfigured=true;
+    }
+    if(c.boilerShedding&&(!c.mappingConfirmed||!boilerConfigured))
+        return "Conferma i canali di zona e indica la potenza di almeno un boiler.";
     return "";
 }
 bool parseEnergyConfig(const char *text,EnergyConfig &config) {
@@ -52,6 +64,18 @@ bool parseEnergyConfig(const char *text,EnergyConfig &config) {
                cJSON_IsBool(confirmed)&&cJSON_IsBool(audio);
     if(valid) { c.staleSeconds=uint32_t(stale); c.muteSeconds=uint32_t(mute); }
     c.mappingConfirmed=cJSON_IsTrue(confirmed); c.audioEnabled=cJSON_IsTrue(audio);
+    if(const auto *enabled=get(root,"boiler_shedding")) {
+        valid=valid&&cJSON_IsBool(enabled);
+        c.boilerShedding=cJSON_IsTrue(enabled);
+    }
+    if(const auto *watts=get(root,"boiler_watts")) {
+        valid=valid&&cJSON_IsArray(watts)&&cJSON_GetArraySize(watts)==2;
+        for(size_t i=0;i<c.boilerWatts.size()&&valid;++i) {
+            double w=number(cJSON_GetArrayItem(watts,int(i)));
+            valid=std::isfinite(w)&&w>=0&&w<=3680&&std::floor(w)==w;
+            if(valid) c.boilerWatts[i]=unsigned(w);
+        }
+    }
     const auto *sources=get(root,"sources");
     valid=valid && cJSON_IsArray(sources)&&cJSON_GetArraySize(sources)==int(METER_COUNT);
     if(valid) for(size_t i=0;i<METER_COUNT;++i) {
@@ -70,6 +94,9 @@ std::string encodeEnergyConfig(const EnergyConfig &c) {
     cJSON_AddNumberToObject(root,"hysteresis_w",c.hysteresis);
     cJSON_AddNumberToObject(root,"stale_after_s",c.staleSeconds); cJSON_AddNumberToObject(root,"mute_seconds",c.muteSeconds);
     cJSON_AddBoolToObject(root,"mapping_confirmed",c.mappingConfirmed); cJSON_AddBoolToObject(root,"audio_enabled",c.audioEnabled);
+    cJSON_AddBoolToObject(root,"boiler_shedding",c.boilerShedding);
+    auto *watts=cJSON_AddArrayToObject(root,"boiler_watts");
+    for(auto w:c.boilerWatts)cJSON_AddItemToArray(watts,cJSON_CreateNumber(w));
     auto *array=cJSON_AddArrayToObject(root,"sources");
     for(const auto &s:c.sources) {
         auto *v=cJSON_CreateObject();

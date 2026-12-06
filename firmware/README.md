@@ -25,7 +25,9 @@ Istruzioni, limiti e collaudo da completare sul dispositivo: **[Aggiornamento 1.
 - **Impostazioni → Monitor, canali e apparecchi**: modifica di soglie, durata dati/silenziamento, audio, associazione dei quattro canali principali, conferma delle zone e associazione dei tre apparecchi a misuratori dedicati del catalogo. I valori persistono nella NVS. Canali duplicati o riutilizzati come sotto-misure vengono rifiutati.
 - **Simulazione / Torna ai dati reali**: dati, storico, allarme e silenziamento separati. Il pulsante Scenario passa fra regolare, preavviso, superamento e perdita dati. Il monitor reale continua ad aggiornarsi in background; l’audio e la schermata seguono la modalità selezionata. Le simulazioni non modificano apparecchi reali.
 
-La pagina Automazione mostra un flag disabilitato per il futuro distacco dei carichi. **La logica di distacco e ripristino non è attiva né collegata ai relè in questa versione.** Richiede ancora verifica dei carichi/cicli dell’asciugatrice, associazione dei tre dispositivi e realizzazione/collaudo su letture locali tempestive.
+**Impostazioni → Monitor → Automazione** permette di attivare il distacco automatico dei boiler dopo aver confermato i canali di zona e inserito la potenza di targa di ciascun boiler da gestire. Il flag parte spento. Serve un Shelly 1PM Gen4 sul canale `switch:0`. La lavanderia rimane in sola lettura.
+
+Il monitor usa le quattro letture fresche in LAN. Dopo un sovraccarico persistente stacca un boiler in assorbimento alla volta. Riattacca un boiler spento dall’automazione dopo almeno 30 minuti, quando il totale più la maggiore fra potenza di targa e potenza misurata prima del distacco resta per 10 secondi entro la soglia meno il margine di rientro. Se un altro comando cambia lo stato del relè, se l’associazione cambia o se il monitor si riavvia, il ripristino pendente viene annullato. L’automazione è sospesa in simulazione o quando mancano letture fresche. Un comando con esito incerto non viene ripetuto automaticamente.
 
 ## Configurazione Shelly via USB
 

@@ -124,7 +124,6 @@ void EnergyUi::init(lv_obj_t *home,lv_obj_t *settings) {
     fields[2]=input(thresholds,0,92,"Margine di rientro (W)");fields[3]=input(thresholds,368,92,"Dati scaduti dopo (s)");
     fields[4]=input(thresholds,0,184,"Silenzia per (s)");
     audioCheck=lv_checkbox_create(thresholds);lv_obj_set_pos(audioCheck,368,214);lv_checkbox_set_text(audioCheck,"Allarme acustico");
-    for(auto *o:fields) {lv_obj_add_event_cb(o,event,LV_EVENT_FOCUSED,this);lv_obj_add_event_cb(o,event,LV_EVENT_CLICKED,this);}
     for(size_t i=0;i<METER_COUNT;++i) {
         auto *parent=i<4?channels:appliances;int row=i<4?int(i):int(i-4);
         label(parent,0,row*89,730,cached.sources[i].name.c_str(),&casa_font_14,MUTED);
@@ -134,10 +133,13 @@ void EnergyUi::init(lv_obj_t *home,lv_obj_t *settings) {
     }
     confirmed=lv_checkbox_create(channels);lv_obj_set_pos(confirmed,0,360);lv_checkbox_set_text(confirmed,"Associazione delle zone verificata");
     label(appliances,0,278,714,"I dettagli non si sommano al totale. Lavatrice e asciugatrice sullo stesso Shelly hanno una misura aggregata.",&casa_font_14,MUTED);
-    automationFlag=lv_checkbox_create(automation);lv_obj_set_pos(automationFlag,0,0);lv_checkbox_set_text(automationFlag,"Distacco automatico carichi");
+    automationFlag=lv_checkbox_create(automation);lv_obj_set_pos(automationFlag,0,0);lv_checkbox_set_text(automationFlag,"Distacco automatico boiler");
     for(auto *o:{audioCheck,confirmed,automationFlag})checkboxStyle(o);
-    lv_obj_add_state(automationFlag,LV_STATE_DISABLED);
-    label(automation,0,55,710,"Disattivato. Da abilitare dopo verifica elettrica dei carichi, associazione dei relè e collaudo locale. Questa versione legge i consumi e segnala gli allarmi.",&casa_font_16,AMBER);
+    label(automation,0,55,710,"Riattacco dopo almeno 30 min, se la potenza totale prevista rientra sotto la soglia.",&casa_font_16,TEXT);
+    fields[5]=input(automation,0,107,"Boiler Carlo · potenza targa (W)");
+    fields[6]=input(automation,368,107,"Boiler Gloria · potenza targa (W)");
+    for(auto *o:fields) {lv_obj_add_event_cb(o,event,LV_EVENT_FOCUSED,this);lv_obj_add_event_cb(o,event,LV_EVENT_CLICKED,this);}
+    label(automation,0,205,710,"Lascia vuoto il boiler da escludere. Servono un Shelly 1PM Gen4 e letture locali aggiornate.",&casa_font_16,AMBER);
     configError=label(configuration,16,394,530,"",&casa_font_14,RED);
     save=button(configuration,560,412,224,"Salva impostazioni",true);lv_obj_add_event_cb(save,event,LV_EVENT_CLICKED,this);
     keyboard=lv_keyboard_create(configuration);lv_obj_set_align(keyboard,LV_ALIGN_TOP_LEFT);lv_obj_set_pos(keyboard,0,280);lv_obj_set_size(keyboard,800,200);
@@ -242,6 +244,9 @@ void EnergyUi::openConfig() {
     for(size_t i=0;i<5;++i){char v[20];snprintf(v,sizeof(v),"%.0f",values[i]);lv_textarea_set_text(fields[i],v);}
     if(cached.mappingConfirmed)lv_obj_add_state(confirmed,LV_STATE_CHECKED);else lv_obj_clear_state(confirmed,LV_STATE_CHECKED);
     if(cached.audioEnabled)lv_obj_add_state(audioCheck,LV_STATE_CHECKED);else lv_obj_clear_state(audioCheck,LV_STATE_CHECKED);
+    if(cached.boilerShedding)lv_obj_add_state(automationFlag,LV_STATE_CHECKED);else lv_obj_clear_state(automationFlag,LV_STATE_CHECKED);
+    for(size_t i=0;i<cached.boilerWatts.size();++i)
+        lv_textarea_set_text(fields[i+5],cached.boilerWatts[i]?std::to_string(cached.boilerWatts[i]).c_str():"");
     populateMappings();text(configError,"");lv_tabview_set_act(tabs,0,LV_ANIM_OFF);show(configuration,true);show(detail,false);
 }
 void EnergyUi::submit() {
@@ -251,6 +256,13 @@ void EnergyUi::submit() {
     if(!std::isfinite(v[3])||v[3]<15||v[3]>300||!std::isfinite(v[4])||v[4]<10||v[4]>900){error("Controlla durata dei dati e silenziamento.");return;}
     c.staleSeconds=uint32_t(v[3]);c.muteSeconds=uint32_t(v[4]);
     c.mappingConfirmed=lv_obj_has_state(confirmed,LV_STATE_CHECKED);c.audioEnabled=lv_obj_has_state(audioCheck,LV_STATE_CHECKED);
+    c.boilerShedding=lv_obj_has_state(automationFlag,LV_STATE_CHECKED);
+    for(size_t i=0;i<c.boilerWatts.size();++i) {
+        const char *input=lv_textarea_get_text(fields[i+5]);char *end=nullptr;
+        const long watts=std::strtol(input,&end,10);
+        if(*end||watts<0||watts>3680){error("Controlla la potenza di targa dei boiler.");return;}
+        c.boilerWatts[i]=unsigned(watts);
+    }
     for(size_t i=0;i<METER_COUNT;++i){unsigned selected=lv_dropdown_get_selected(mappings[i]);
         if(selected&&selected<=choices.size()){c.sources[i].device=choices[selected-1].device;c.sources[i].source=choices[selected-1].source;}
         else {c.sources[i].device.clear();c.sources[i].source.clear();}

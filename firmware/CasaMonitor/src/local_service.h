@@ -10,6 +10,7 @@ public:
     uint32_t freeStack()const{return workerHandle?uxTaskGetStackHighWaterMark(workerHandle):0;}
     void configure(const DeviceOptions &options,const EnergyConfig &energy);
     void discover(){scanRequested.store(true);}
+    void pauseBoilers(bool pause){boilersPaused.store(pause);}
     void snapshot(RawReadings &readings,std::vector<LocalDeviceView> &devices,std::vector<MeterSource> &catalog);
 private:
     TaskHandle_t workerHandle=nullptr;
@@ -17,6 +18,7 @@ private:
     DeviceOptions options;EnergyConfig energy;uint32_t generation=0;
     RawReadings readings{};std::vector<LocalDeviceView> views;std::vector<MeterSource> catalog;
     std::atomic<bool> scanRequested{true};
+    std::atomic<bool> boilersPaused{true};
     static void entry(void *self);
     void task();
 };

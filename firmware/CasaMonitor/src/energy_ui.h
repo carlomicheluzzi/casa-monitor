@@ -28,7 +28,7 @@ private:
     std::vector<float> detailGraphSamples;
     lv_obj_t *configuration=nullptr,*tabs=nullptr,*configError=nullptr,*keyboard=nullptr;
     lv_obj_t *confirmed=nullptr,*audioCheck=nullptr,*save=nullptr,*automationFlag=nullptr;
-    std::array<lv_obj_t *,5> fields{};
+    std::array<lv_obj_t *,7> fields{};
     std::array<lv_obj_t *,METER_COUNT> mappings{};
     std::array<lv_obj_t *,3> zones{};
     std::array<lv_obj_t *,4> names{},ages{};
