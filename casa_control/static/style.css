@@ -180,6 +180,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
 .heating-quick-info h2{font-size:16px;margin:0 0 4px}
 .heating-quick-info p{color:var(--muted);font-size:13px;line-height:1.4;margin:0}
 .heating-quick-controls{display:flex;flex-wrap:wrap;gap:8px}
+.boiler-quick .heating-quick-icon{background:#69b5ff18;color:var(--blue)}
 .btn.heating-boost{background:var(--amber);border-color:var(--amber);color:#24190e;font-weight:650}
 .btn.heating-boost:hover{background:#ffdf9a;border-color:#ffdf9a}
 .device-link-code{font-size:32px;font-weight:650;letter-spacing:.1em;margin:12px 0}
