@@ -12,6 +12,7 @@ struct DeviceOptions {
     std::string manifestUrl;bool dailyCheck=true,autoInstall=false;
 };
 bool localHostAllowed(const std::string &host);
+bool isShellyDiscoveryHost(const char *hostname);
 bool httpsUrlAllowed(const std::string &url,size_t maxLength=512);
 std::string normalizedDeviceId(const std::string &value);
 std::string validateOptions(const DeviceOptions &options);

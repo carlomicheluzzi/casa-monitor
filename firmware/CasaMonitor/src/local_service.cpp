@@ -125,7 +125,7 @@ void LocalService::task(){
             for(const char *service:{"_http","_shelly"}){
                 mdns_result_t *results=nullptr;mdns_query_ptr(service,"_tcp",650,16,&results);
                 for(auto *r=results;r;r=r->next){
-                    if(!r->hostname||std::string(r->hostname).rfind("shelly",0)!=0||r->port!=80)continue;
+                    if(!isShellyDiscoveryHost(r->hostname)||r->port!=80)continue;
                     for(auto *a=r->addr;a;a=a->next)if(a->addr.type==ESP_IPADDR_TYPE_V4){
                         auto host=std::string(IPAddress(a->addr.u_addr.ip4.addr).toString().c_str());
                         if(localHostAllowed(host)&&candidates.size()<16&&std::find(candidates.begin(),candidates.end(),host)==candidates.end())candidates.push_back(host);

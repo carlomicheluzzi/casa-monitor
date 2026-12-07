@@ -5,6 +5,7 @@
 #include <set>
 #include <cstdio>
 #include <cctype>
+#include <strings.h>
 
 namespace casa {
 namespace {
@@ -29,6 +30,9 @@ bool localHostAllowed(const std::string &s){
         return (a==10||(a==172&&b>=16&&b<=31)||(a==192&&b==168))&&d!=0&&d!=255;
     return s.size()>6&&s.compare(s.size()-6,6,".local")==0&&s.front()!='.'&&
         std::all_of(s.begin(),s.end(),[](char c){return(c>='a'&&c<='z')||(c>='0'&&c<='9')||c=='-'||c=='.';});
+}
+bool isShellyDiscoveryHost(const char *hostname){
+    return hostname&&strncasecmp(hostname,"shelly",6)==0;
 }
 bool httpsUrlAllowed(const std::string &s,size_t maxLength){
     if(s.rfind("https://",0)!=0||s.size()>maxLength||!printable(s,maxLength)||s.find_first_of(" @\\#\r\n\t")!=std::string::npos)return false;
