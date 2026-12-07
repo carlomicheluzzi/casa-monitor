@@ -46,7 +46,7 @@ def departure(snapshot, scenes):
     unresolved = [dict(id=r['id'], name=r['name'], status=r['status'], message=r.get('message'))
                   for r in (last or {}).get('results',[]) if r.get('status')!='confirmed']
     return dict(**groups, unconfirmed=unresolved, last_leave_at=(last or {}).get('at'),
-                active=bool(scenes.get('active') or scenes.get('stopping')), boilers_configured=False)
+                active=bool(scenes.get('active') or scenes.get('stopping')))
 
 
 class Insights:

@@ -14,6 +14,8 @@ class SceneTests(unittest.IsolatedAsyncioTestCase):
         self.home=Home(Path(self.tmp.name))
         async def command(d,cmd):
             key={'on':'on','setpoint':'setpoint_c','mode':'mode'}[cmd['action']]
+            if d.get('boiler_control'):
+                key = 'relay_on'
             self.home.update(d['id'],dict(d['state'],**{key:cmd['value']}))
         self.provider=Mock(command=AsyncMock(side_effect=command),shutters=Mock(press=AsyncMock()))
         self.engine=Scenes(self.home,self.provider)
@@ -43,6 +45,22 @@ class SceneTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([p['id'] for p in preview['plan']],['light'])
         self.provider.command.assert_not_awaited()
         self.provider.shutters.press.assert_not_awaited()
+
+    async def test_boiler_scenes_only_act_on_opted_in_boilers(self):
+        self.add('carlo','submeter','Shelly',{'relay_on':False},boiler_control=True)
+        self.add('gloria','submeter','Shelly',{'relay_on':True},boiler_control=True)
+        self.add('laundry','submeter','Shelly',{'relay_on':True})
+        self.assertTrue(self.engine.snapshot()['boilers_configured'])
+        self.assertNotIn('boilers',{d['group'] for d in self.engine.plan('leave')})
+        planned = self.engine.preview('boilers-off')['plan']
+        self.assertEqual([d['id'] for d in planned],['carlo','gloria'])
+        self.provider.command.assert_not_awaited()
+        self.assertEqual((await self.run_scene('boilers-off'))['status'],'done')
+        self.assertEqual(self.provider.command.await_count,2)
+        self.assertTrue(self.home.devices['laundry']['state']['relay_on'])
+        self.assertEqual((await self.run_scene('return',['boilers']))['status'],'done')
+        self.assertTrue(self.home.devices['carlo']['state']['relay_on'])
+        self.assertTrue(self.home.devices['gloria']['state']['relay_on'])
 
     async def test_exit_and_return_restore_previous_state_not_arbitrary_targets(self):
         job=await self.run_scene('leave')

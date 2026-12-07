@@ -153,7 +153,8 @@ class Home:
                 continue
             self.submeter_hosts[serial] = host
             self.add(dict(id=f'1pm-{serial}', brand='Shelly', kind='submeter',
-                          name=name.strip(), room=room, serial=serial, model='Shelly 1PM Gen4'))
+                          name=name.strip(), room=room, serial=serial, model='Shelly 1PM Gen4',
+                          boiler_control=spec.get('boiler_control') is True and room in ('bagno-carlo', 'bagno-gloria')))
 
     def add(self, device):
         saved = self.assignments.get(device['id'], {})
@@ -210,7 +211,7 @@ class Home:
         action, value = command.get('action'), command.get('value')
         if set(command) != {'action', 'value'}:
             raise ValueError('Comando non valido')
-        if action == 'on' and d['kind'] in ('light', 'dimmer', 'socket') and type(value) is bool:
+        if action == 'on' and (d['kind'] in ('light', 'dimmer', 'socket') or d.get('boiler_control')) and type(value) is bool:
             return d
         if action == 'brightness' and d['kind'] == 'dimmer' and number(value) and int(value) == value and 1 <= value <= 100:
             return d
@@ -265,7 +266,9 @@ class Home:
             enabled = bool(self.shutter_config(d))
             devices.append({**deepcopy(d), 'available': fresh, 'age_s': age, 'shutter_enabled': enabled,
                             'status': 'online' if fresh else 'offline' if d['error'] else 'stale' if d['last_success'] else 'waiting',
-                            'controllable': (fresh or d['brand'] == 'Sonoff' and now-d.get('last_transport_success', 0)<TTL['Sonoff']) and d['kind'] not in ('meter', 'submeter') and (d['kind'] != 'blind' or enabled)})
+                            'controllable': (fresh or d['brand'] == 'Sonoff' and now-d.get('last_transport_success', 0)<TTL['Sonoff'])
+                            and (d['kind'] not in ('meter', 'submeter') or d.get('boiler_control', False))
+                            and (d['kind'] != 'blind' or enabled)})
         rooms = []
         for rid, name, icon, _ in ROOMS:
             members = [d for d in devices if d['room'] == rid]

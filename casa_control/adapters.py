@@ -4,6 +4,7 @@ import ipaddress
 import json
 import logging
 from pathlib import Path
+import secrets
 import shutil
 import time
 
@@ -43,6 +44,7 @@ class Providers:
         self.closing = False
         self.shelly_hosts = read_json(home.data/'shelly-hosts.json', {})
         self.submeter_hosts = dict(home.submeter_hosts)
+        self.submeter_locks = {serial: asyncio.Lock() for serial in self.submeter_hosts}
         self.bt_needs_discovery = False
         from .shutters import Shutters
         self.shutters = Shutters(self)
@@ -138,25 +140,40 @@ class Providers:
     async def shelly_submeters_poll(self):
         await asyncio.gather(*(self.poll_shelly_submeter(serial) for serial in self.submeter_hosts))
 
-    async def read_shelly_submeter(self, serial, endpoint):
+    async def verify_shelly_submeter(self, serial, endpoint):
         host = lan_address(endpoint)
         async with self.session.get(f'http://{host}/shelly', allow_redirects=False) as response:
             identity = await bounded_json(response)
         if (not isinstance(identity, dict) or identity.get('gen') != 4 or identity.get('model') != 'S4SW-001P16EU'
                 or identity.get('id') != f'shelly1pmg4-{serial}'):
             raise ValueError('Identità Shelly 1PM inattesa')
+        return host
+
+    async def read_shelly_switch(self, host):
         async with self.session.get(f'http://{host}/rpc/Switch.GetStatus?id=0',
                                     allow_redirects=False) as response:
             switch = await bounded_json(response)
         if (not isinstance(switch, dict) or switch.get('id') != 0
                 or type(switch.get('output')) is not bool or not number(switch.get('apower'))):
             raise ValueError('Lettura del canale Shelly non valida')
+        return switch
+
+    @staticmethod
+    def shelly_submeter_state(switch):
         energy = switch.get('aenergy')
         wh = energy.get('total') if isinstance(energy, dict) else None
         return {'power_w': switch['apower'], 'relay_on': switch['output'],
                 'energy_kwh': wh/1000 if number(wh) and wh >= 0 else None}
 
+    async def read_shelly_submeter(self, serial, endpoint):
+        host = await self.verify_shelly_submeter(serial, endpoint)
+        return self.shelly_submeter_state(await self.read_shelly_switch(host))
+
     async def poll_shelly_submeter(self, serial):
+        async with self.submeter_locks[serial]:
+            await self.refresh_shelly_submeter(serial)
+
+    async def refresh_shelly_submeter(self, serial):
         did = f'1pm-{serial}'
         current = self.submeter_hosts[serial]
         try:
@@ -175,6 +192,29 @@ class Providers:
                 return
             self.submeter_hosts[serial] = host
         self.home.update(did, state)
+
+    async def set_boiler(self, device, on):
+        serial = device['serial']
+        async with self.submeter_locks[serial]:
+            try:
+                host = await self.verify_shelly_submeter(serial, self.submeter_hosts[serial])
+                before = await self.read_shelly_switch(host)
+                tag = 'rpi-' + secrets.token_hex(6)
+                params = {'id': 0, 'on': on}
+                if 'tag' in before:
+                    params['tag'] = tag
+                async with self.session.post(f'http://{host}/rpc/Switch.Set', allow_redirects=False,
+                                             json=params) as response:
+                    result = await bounded_json(response)
+                if not isinstance(result, dict) or type(result.get('was_on')) is not bool:
+                    raise ValueError('Risposta al comando Shelly non valida')
+                switch = await self.read_shelly_switch(host)
+                if switch['output'] is not on or ('tag' in params and switch.get('tag') != tag) or switch.get('errors'):
+                    raise ValueError('Il relè Shelly non ha confermato il comando')
+            except (aiohttp.ClientError, OSError, ValueError):
+                self.home.fail(device['id'], 'Comando non confermato dallo Shelly')
+                raise
+            self.home.update(device['id'], self.shelly_submeter_state(switch))
 
     async def bt_connect(self):
         from aiohomekit.characteristic_cache import CharacteristicCacheMemory
@@ -354,7 +394,10 @@ class Providers:
 
     async def command(self, d, command):
         action, value = command['action'], command['value']
-        if d['brand'] == 'BTicino':
+        if d['brand'] == 'Shelly' and d['kind'] == 'submeter' and d.get('boiler_control'):
+            self.home.validate_command(d['id'], command)
+            await self.set_boiler(d, value)
+        elif d['brand'] == 'BTicino':
             async with self.bt_lock:
                 if not self.bt_pairing or d['id'] not in self.bt_verified: raise ValueError('Identità HomeKit non verificata')
                 iid = 10 if action == 'on' else 11

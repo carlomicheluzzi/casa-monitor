@@ -15,6 +15,8 @@ DEFINITIONS = [
     ('climate-restore', 'Ripristina riscaldamento', 'Recupera temperature e modalità precedenti all’antigelo.', 'refresh'),
     ('shutters-down', 'Abbassa tutte le tapparelle', 'Avvia la discesa delle tre tapparelle configurate.', 'blinds'),
     ('shutters-up', 'Alza tutte le tapparelle', 'Avvia la salita delle tapparelle configurate.', 'blinds'),
+    ('boilers-off', 'Spegni i boiler', 'Spegne i boiler associati in Bagno Carlo e Bagno Gloria.', 'plug'),
+    ('boilers-on', 'Accendi i boiler', 'Accende i boiler associati in Bagno Carlo e Bagno Gloria.', 'plug'),
     ('shutters-stop', 'Ferma tutte le tapparelle', 'Richiede Stop anche con stato non aggiornato.', 'power'),
 ]
 
@@ -33,18 +35,28 @@ class Scenes:
         self.stopping = False
         self.stop_lock = asyncio.Lock()
 
+    def definitions(self):
+        configured = any(d.get('boiler_control') for d in self.home.devices.values())
+        return [entry for entry in DEFINITIONS if configured or not entry[0].startswith('boilers-')]
+
     def snapshot(self):
-        return {'definitions':[{'id':i,'name':n,'description':d,'icon':ic} for i,n,d,ic in DEFINITIONS],
+        definitions = self.definitions()
+        return {'definitions':[{'id':i,'name':n,'description':d,'icon':ic} for i,n,d,ic in definitions],
                 'active':deepcopy(self.active), 'stopping':self.stopping, 'jobs':deepcopy(self.jobs[-5:][::-1]),
                 'restore_climate_count':len(self.memory.get('climate',{})),
-                'restore_lights_count':len(self.memory.get('lights',{})), 'boilers_configured':False}
+                'restore_lights_count':len(self.memory.get('lights',{})),
+                'boilers_configured':any(entry[0]=='boilers-on' for entry in definitions)}
 
     def plan(self, scene, groups=None):
-        if not isinstance(scene,str) or scene not in {d[0] for d in DEFINITIONS}:
+        definitions = self.definitions()
+        if not isinstance(scene,str) or scene not in {d[0] for d in definitions}:
             raise ValueError('Scenario non riconosciuto')
         if groups is None:
             groups = ['lights','climate'] if scene in ('leave','return') else []
-        if not isinstance(groups, list) or not all(isinstance(g,str) for g in groups) or len(set(groups)) != len(groups) or set(groups)-{'lights','climate','shutters'} or scene not in ('leave','return') and groups:
+        available_groups = {'lights','climate','shutters'}
+        if any(d[0]=='boilers-on' for d in definitions):
+            available_groups.add('boilers')
+        if not isinstance(groups, list) or not all(isinstance(g,str) for g in groups) or len(set(groups)) != len(groups) or set(groups)-available_groups or scene not in ('leave','return') and groups:
             raise ValueError('Scelte dello scenario non valide')
         if scene in ('leave','return') and not groups:
             raise ValueError('Seleziona almeno una funzione')
@@ -70,6 +82,10 @@ class Scenes:
                 group = 'shutters'
                 value = 'up' if scene in ('shutters-up','return') else 'stop' if scene=='shutters-stop' else 'down'
                 commands = [{'action':'shutter','value':value}]
+            elif d.get('boiler_control') and (scene.startswith('boilers-') or scene in ('leave','return') and 'boilers' in groups):
+                group = 'boilers'
+                desired = {'relay_on':scene in ('boilers-on','return')}
+                commands = [{'action':'on','value':desired['relay_on']}]
             if not group:
                 continue
             reason = None
@@ -78,6 +94,8 @@ class Scenes:
                 before = {'on':d['state'].get('on')}
             elif group=='climate':
                 before = {k:d['state'].get(k) for k in ('setpoint_c','mode')}
+            elif group=='boilers':
+                before = {'relay_on':d['state'].get('relay_on')}
             if not self.home.available(d) and scene != 'shutters-stop':
                 reason = 'Stato non aggiornato'
             if restore:
@@ -163,7 +181,7 @@ class Scenes:
                             write_json(self.memory_path,self.memory)
                     for cmd in item['commands']:
                         key = {'on':'on','setpoint':'setpoint_c','mode':'mode'}.get(cmd['action'])
-                        if key and d['state'].get(key) == cmd['value']:
+                        if group!='boilers' and key and d['state'].get(key) == cmd['value']:
                             continue
                         self.home.validate_command(d['id'],cmd)
                         if group=='shutters':

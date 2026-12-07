@@ -48,3 +48,51 @@ class ShellySubmeterTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(home.available(home.devices[did]))
             self.assertEqual(providers.session.get.call_count, 3)
             self.assertEqual(home.energy()['total_w'], 2000)
+
+    async def test_boiler_commands_require_opt_in_and_confirm_origin_even_when_already_off(self):
+        serial = 'aabbccddeeff'
+        did = f'1pm-{serial}'
+        other = '112233445566'
+        with tempfile.TemporaryDirectory() as temporary:
+            data = Path(temporary)/'casa-control'
+            data.mkdir()
+            (data/'shelly-submeters.json').write_text(json.dumps({
+                serial: {'name': 'Boiler Carlo', 'room': 'bagno-carlo', 'host': '192.168.1.168', 'boiler_control': True},
+                other: {'name': 'Lavanderia', 'room': 'bagno-gloria', 'host': '192.168.1.170'},
+            }))
+            home = Home(Path(temporary))
+            self.addCleanup(home.history.close)
+            home.update(did, {'relay_on': False})
+            home.update(f'1pm-{other}', {'relay_on': True})
+            command = {'action': 'on', 'value': False}
+            boiler = home.validate_command(did, command)
+            with self.assertRaises(ValueError):
+                home.validate_command(f'1pm-{other}', command)
+            providers = Providers(home)
+            providers.session = MagicMock()
+            identity = {'gen': 4, 'model': 'S4SW-001P16EU', 'id': f'shelly1pmg4-{serial}'}
+            status = {'id': 0, 'output': False, 'apower': 0, 'tag': 'rpi-aaaaaaaaaaaa'}
+            with patch('casa_control.adapters.secrets.token_hex', return_value='aaaaaaaaaaaa'), \
+                    patch('casa_control.adapters.bounded_json', AsyncMock(side_effect=[identity, status, {'was_on': False}, status])):
+                await providers.command(boiler, command)
+            providers.session.post.assert_called_once_with('http://192.168.1.168/rpc/Switch.Set', allow_redirects=False,
+                json={'id': 0, 'on': False, 'tag': 'rpi-aaaaaaaaaaaa'})
+            self.assertTrue(home.available(boiler))
+            with patch('casa_control.adapters.bounded_json', AsyncMock(side_effect=[identity, status, {'was_on': True}, status])):
+                with self.assertRaisesRegex(ValueError, 'non ha confermato'):
+                    await providers.command(boiler, command)
+            self.assertFalse(home.available(boiler))
+            self.assertEqual(providers.session.post.call_count, 2)
+
+            legacy = {'id': 0, 'output': True, 'apower': 1500}
+            home.update(did, {'relay_on': False})
+            with patch('casa_control.adapters.bounded_json', AsyncMock(side_effect=[identity, dict(legacy, output=False, apower=0), {'was_on': False}, legacy])):
+                await providers.command(boiler, {'action':'on','value':True})
+            self.assertEqual(providers.session.post.call_args.kwargs['json'], {'id': 0, 'on': True})
+            self.assertTrue(boiler['state']['relay_on'])
+
+            home.update(did, {'relay_on': False})
+            with patch('casa_control.adapters.bounded_json', AsyncMock(return_value=dict(identity, id=f'shelly1pmg4-{other}'))):
+                with self.assertRaisesRegex(ValueError, 'Identità'):
+                    await providers.command(boiler, {'action':'on','value':True})
+            self.assertEqual(providers.session.post.call_count, 3)
