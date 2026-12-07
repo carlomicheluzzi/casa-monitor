@@ -10,6 +10,7 @@ public:
     void init(lv_obj_t *home,lv_obj_t *settings);
     void update(const EnergyModel &model,bool demo,int scenario,bool audioAvailable,
                 const std::vector<MeterSource> &catalog);
+    void updateBoilers(const BoilerHolds &holds,uint32_t now);
     EnergyRequest takeRequest();
     void error(const std::string &message);
     void closeOverlay();
@@ -18,6 +19,7 @@ public:
     std::array<lv_obj_t *,4> tiles{},powers{};
 private:
     lv_obj_t *totalLabel=nullptr,*remaining=nullptr,*alarmLabel=nullptr,*sourceLabel=nullptr,*demoScenario=nullptr;
+    std::array<lv_obj_t *,2> boilerNames{},boilerStatuses{};
     lv_obj_t *detail=nullptr,*detailTitle=nullptr,*detailStatus=nullptr,*detailPower=nullptr,*detailEnergy=nullptr;
     lv_obj_t *detailPowerInfo=nullptr,*detailChart=nullptr,*detailGraphTitle=nullptr,*detailGraphStats=nullptr,*detailGraphEmpty=nullptr;
     lv_obj_t *detailInfoDialog=nullptr,*detailInfoText=nullptr,*detailInfoClose=nullptr;

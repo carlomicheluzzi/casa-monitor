@@ -29,6 +29,8 @@ Istruzioni, limiti e collaudo da completare sul dispositivo: **[Aggiornamento 1.
 
 Il monitor usa le quattro letture fresche in LAN. Dopo un sovraccarico persistente stacca un boiler in assorbimento alla volta. Riattacca un boiler spento dall’automazione dopo almeno 30 minuti, quando il totale più la maggiore fra potenza di targa e potenza misurata prima del distacco resta per 10 secondi entro la soglia meno il margine di rientro. Se un altro comando cambia lo stato del relè, se l’associazione cambia o se il monitor si riavvia, il ripristino pendente viene annullato. L’automazione è sospesa in simulazione o quando mancano letture fresche. Un comando con esito incerto non viene ripetuto automaticamente.
 
+La home mostra una riga di stato per ciascun distacco confermato dall’automazione. Il conto alla rovescia è arrotondato al minuto superiore. Alla scadenza, «Staccato · attesa riattacco» resta visibile finché l’automazione mantiene il riattacco in sospeso.
+
 ## Configurazione Shelly via USB
 
 Con il monitor collegato via USB e senza un altro monitor seriale aperto:

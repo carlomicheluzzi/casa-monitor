@@ -8,6 +8,17 @@
 namespace casa {
 constexpr double MISSING=std::numeric_limits<double>::quiet_NaN();
 constexpr size_t METER_COUNT=7;
+struct BoilerHold {
+    static constexpr uint32_t minimumOffMs=30*60*1000;
+    bool active=false;
+    uint32_t offSince=0;
+
+    uint32_t remainingMs(uint32_t now) const {
+        const uint32_t elapsed=now-offSince;
+        return active&&elapsed<minimumOffMs?minimumOffMs-elapsed:0;
+    }
+};
+using BoilerHolds=std::array<BoilerHold,2>;
 struct MeterSource { std::string name,device,source; int zone=-1; };
 struct EnergyConfig {
     double limit=4500, warning=4000, hysteresis=200;

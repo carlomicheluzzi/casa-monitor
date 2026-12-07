@@ -140,6 +140,29 @@ int main(int argc,char **argv) {
     ui.energy.update(energy,false,0,true,catalog);layout();lv_refr_now(nullptr);
     flushCount=0;ui.energy.update(energy,false,0,true,catalog);layout();lv_refr_now(nullptr);
     CHECK(flushCount==0); // Also outside simulation, with its button hidden.
+    BoilerHolds holds{{{true,1000},{true,61000}}};
+    ui.energy.updateBoilers(holds,61000);
+    render(out+"/energy-boiler-countdown.ppm");
+    auto *carlo=findText(lv_scr_act(),"Boiler Carlo");auto *gloria=findText(lv_scr_act(),"Boiler Gloria");
+    auto *carloTimer=findText(lv_scr_act(),"Staccato · verifica tra 29 min");
+    auto *gloriaTimer=findText(lv_scr_act(),"Staccato · verifica tra 30 min");
+    CHECK(carlo&&gloria&&carloTimer&&gloriaTimer);
+    lv_area_t tileBounds;lv_obj_get_coords(ui.energy.tiles[0],&tileBounds);
+    for(auto *timer:{carloTimer,gloriaTimer}) {
+        fitsScreen(timer);
+        lv_area_t bounds;lv_obj_get_coords(timer,&bounds);
+        CHECK(bounds.y2<tileBounds.y1);
+    }
+    const auto carloDue=1000+BoilerHold::minimumOffMs;
+    ui.energy.updateBoilers(holds,carloDue-1);
+    CHECK(findText(lv_scr_act(),"Staccato · verifica tra 1 min"));
+    ui.energy.updateBoilers(holds,carloDue);
+    CHECK(findText(lv_scr_act(),"Staccato · attesa riattacco"));
+    render(out+"/energy-boiler-waiting.ppm");
+    holds[0]={};ui.energy.updateBoilers(holds,carloDue);
+    CHECK(!findText(lv_scr_act(),"Boiler Carlo")&&findText(lv_scr_act(),"Boiler Gloria"));
+    ui.energy.updateBoilers({},carloDue);
+    CHECK(!findText(lv_scr_act(),"Boiler Gloria"));
     click(ui.energy.tiles[2]);ui.energy.update(energy,true,0,true,catalog);render(out+"/energy-detail.ppm");
     ui.energy.closeOverlay();
     // Readable units, bounded chart labels, hidden technical details and gaps in

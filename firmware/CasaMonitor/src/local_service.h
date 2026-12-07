@@ -11,12 +11,14 @@ public:
     void configure(const DeviceOptions &options,const EnergyConfig &energy);
     void discover(){scanRequested.store(true);}
     void pauseBoilers(bool pause){boilersPaused.store(pause);}
-    void snapshot(RawReadings &readings,std::vector<LocalDeviceView> &devices,std::vector<MeterSource> &catalog);
+    void snapshot(RawReadings &readings,std::vector<LocalDeviceView> &devices,
+                  std::vector<MeterSource> &catalog,BoilerHolds &holds);
 private:
     TaskHandle_t workerHandle=nullptr;
     SemaphoreHandle_t mutex=nullptr;
     DeviceOptions options;EnergyConfig energy;uint32_t generation=0;
     RawReadings readings{};std::vector<LocalDeviceView> views;std::vector<MeterSource> catalog;
+    BoilerHolds boilerHolds{};
     std::atomic<bool> scanRequested{true};
     std::atomic<bool> boilersPaused{true};
     static void entry(void *self);

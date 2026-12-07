@@ -86,7 +86,8 @@ void loop() {
     else if(deviceCommand.action==casa::DeviceAction::Check)updates.check();
     else if(deviceCommand.action==casa::DeviceAction::Install)updates.install();
     casa::RawReadings localReadings;std::vector<casa::LocalDeviceView> localDevices;std::vector<casa::MeterSource> localCatalog;
-    local.snapshot(localReadings,localDevices,localCatalog);cloud.mergeCatalog(localCatalog);
+    casa::BoilerHolds boilerHolds;
+    local.snapshot(localReadings,localDevices,localCatalog,boilerHolds);cloud.mergeCatalog(localCatalog);
     cloud.tick(millis(),connection.state==casa::Connection::Online,&localReadings,&options);
     static uint32_t lastDemo=0,lastDisplay=0;
     if(energyCommand.action==casa::EnergyAction::ToggleDemo) {demo=!demo;lastDemo=0;}
@@ -101,6 +102,7 @@ void loop() {
         if(!saveFailed) {
             localRevision=cloud.revision();
             local.configure(options,cloud.live.config);
+            boilerHolds={};
         }
     }
     if(demo&&(!lastDemo||uint32_t(millis()-lastDemo)>=3000)) {
@@ -131,6 +133,7 @@ void loop() {
         cloud.pause(deviceScreen.visible()||pendingDevicePage!=0);
         if(uint32_t(millis()-lastDisplay)>=500||energyCommand.action!=casa::EnergyAction::None) {
             screen.energy.update(demo?simulation:cloud.live,demo,scenario,audio.available(),cloud.catalog);
+            screen.energy.updateBoilers(demo?casa::BoilerHolds{}:boilerHolds,millis());
             deviceScreen.update(options,localDevices,updateView);
             lastDisplay=millis();
         }

@@ -80,6 +80,13 @@ void EnergyUi::init(lv_obj_t *home,lv_obj_t *settings) {
     totalLabel=label(home,16,93,370,"— kW",&casa_font_32);
     remaining=label(home,400,78,380,"Limite 4,50 kW\nMargine — kW",&casa_font_16,MUTED);
     alarmLabel=label(home,16,139,768,"Collegamento a Shelly Cloud…",&casa_font_16,AMBER);
+    for(size_t i=0;i<boilerNames.size();++i) {
+        const int x=16+int(i)*392;
+        boilerNames[i]=label(home,x,161,122,"",&casa_font_16);
+        lv_obj_set_height(boilerNames[i],20);lv_label_set_long_mode(boilerNames[i],LV_LABEL_LONG_DOT);
+        boilerStatuses[i]=label(home,x+126,161,250,"",&casa_font_16,AMBER);
+        show(boilerNames[i],false);show(boilerStatuses[i],false);
+    }
     for(size_t i=0;i<4;++i) {
         auto *tile=lv_btn_create(home);tiles[i]=tile;
         lv_obj_set_pos(tile,16+(i%2)*392,182+(i/2)*104);lv_obj_set_size(tile,376,96);
@@ -273,6 +280,16 @@ void EnergyUi::submit() {
 }
 void EnergyUi::error(const std::string &message){text(configError,message);}
 EnergyRequest EnergyUi::takeRequest(){auto r=request;request={};return r;}
+void EnergyUi::updateBoilers(const BoilerHolds &holds,uint32_t now) {
+    for(size_t i=0;i<holds.size();++i) {
+        const auto &hold=holds[i];
+        show(boilerNames[i],hold.active);show(boilerStatuses[i],hold.active);
+        if(!hold.active)continue;
+        const auto minutes=(hold.remainingMs(now)+59999)/60000;
+        text(boilerNames[i],cached.sources[i+4].name);
+        text(boilerStatuses[i],minutes?"Staccato · verifica tra "+std::to_string(minutes)+" min":"Staccato · attesa riattacco");
+    }
+}
 void EnergyUi::update(const EnergyModel &m,bool demo,int scenario,bool audioAvailable,const std::vector<MeterSource> &catalog) {
     cached=m.config;choices=catalog;selectedScenario=scenario;
     uint32_t color=m.alarm?RED:!m.complete?AMBER:m.total>=m.config.warning?AMBER:GREEN;

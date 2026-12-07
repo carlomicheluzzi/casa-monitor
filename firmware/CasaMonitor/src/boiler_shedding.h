@@ -17,8 +17,6 @@ struct BoilerAction {
 
 class BoilerShedding {
 public:
-    static constexpr uint32_t minimumOffMs=30*60*1000;
-
     static bool fresh(const RawMeter &meter,uint32_t now) {
         return meter.online&&meter.local&&meter.valid&&std::isfinite(meter.power)&&meter.maxAgeMs
             &&uint32_t(now-meter.receivedAt)<=std::min(uint32_t(5000),meter.maxAgeMs);
@@ -60,7 +58,7 @@ public:
                 if(total+off.demand>restoreLimit)off.headroom={};
                 else {
                     off.headroom.start(now);
-                    if(off.headroom.elapsed(now,10000)&&uint32_t(now-off.at)>=minimumOffMs)
+                    if(off.headroom.elapsed(now,10000)&&!off.hold.remainingMs(now))
                         return {int(i),true,off.demand};
                 }
             }
@@ -70,7 +68,7 @@ public:
         return drop;
     }
 
-    const std::string &tag(int i)const{return pending[i].tag;}
+    BoilerHolds holds() const {return {pending[0].hold,pending[1].hold};}
 
     void begin(const BoilerAction &action,uint32_t now) {
         acted=true;lastAction=now;overload={};
@@ -81,7 +79,7 @@ public:
 
     void confirmOff(const BoilerAction &action,const EnergyConfig &config,const std::string &origin,uint32_t now) {
         const auto i=action.index;
-        pending[i]={origin,now,std::max(action.demand,double(config.boilerWatts[i])),{}};
+        pending[i]={origin,{true,now},std::max(action.demand,double(config.boilerWatts[i])),{}};
         lastAction=now;
     }
 
@@ -94,7 +92,7 @@ private:
     };
     struct Pending {
         std::string tag;
-        uint32_t at=0;
+        BoilerHold hold;
         double demand=0;
         Condition headroom;
     };

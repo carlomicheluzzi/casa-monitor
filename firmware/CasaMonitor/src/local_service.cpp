@@ -102,8 +102,10 @@ void addCatalog(const Node &node,std::vector<MeterSource> &catalog){
 }
 }
 void LocalService::begin(){mutex=xSemaphoreCreateMutex();if(xTaskCreatePinnedToCore(entry,"ShellyLAN",6144,this,1,&workerHandle,1)!=pdPASS)Serial.println("Shelly LAN: memoria insufficiente per avviare il task");}
-void LocalService::configure(const DeviceOptions &c,const EnergyConfig &e){xSemaphoreTake(mutex,portMAX_DELAY);options=c;energy=e;++generation;readings={};views.clear();catalog.clear();xSemaphoreGive(mutex);scanRequested.store(true);}
-void LocalService::snapshot(RawReadings &r,std::vector<LocalDeviceView> &v,std::vector<MeterSource> &c){xSemaphoreTake(mutex,portMAX_DELAY);r=readings;v=views;c=catalog;xSemaphoreGive(mutex);}
+void LocalService::configure(const DeviceOptions &c,const EnergyConfig &e){xSemaphoreTake(mutex,portMAX_DELAY);options=c;energy=e;++generation;readings={};views.clear();catalog.clear();boilerHolds={};xSemaphoreGive(mutex);scanRequested.store(true);}
+void LocalService::snapshot(RawReadings &r,std::vector<LocalDeviceView> &v,std::vector<MeterSource> &c,BoilerHolds &holds){
+    xSemaphoreTake(mutex,portMAX_DELAY);r=readings;v=views;c=catalog;holds=boilerHolds;xSemaphoreGive(mutex);
+}
 void LocalService::entry(void *self){static_cast<LocalService *>(self)->task();}
 void LocalService::task(){
     uint32_t observed=0,lastScan=0;bool mdns=false;std::vector<Node> nodes;RawReadings raw{};std::vector<MeterSource> inventory;std::vector<std::string> candidates;
@@ -179,7 +181,9 @@ void LocalService::task(){
             }
         }
         std::vector<LocalDeviceView> v;for(const auto &n:nodes)v.push_back({n.endpoint,n.model,n.status});
-        xSemaphoreTake(mutex,portMAX_DELAY);if(gen==generation){readings=raw;views=std::move(v);catalog=inventory;}xSemaphoreGive(mutex);
+        xSemaphoreTake(mutex,portMAX_DELAY);
+        if(gen==generation){readings=raw;views=std::move(v);catalog=inventory;boilerHolds=shedding.holds();}
+        xSemaphoreGive(mutex);
         vTaskDelay(pdMS_TO_TICKS(50));
     }
 }

@@ -33,6 +33,7 @@ struct TestHome {
         auto action=sample(start+3000,5200);
         assert(action.index==0&&!action.on);
         controller.begin(action,start+3000);
+        assert(!controller.holds()[0].active);
         controller.confirmOff(action,config,"test-off",start+3500);
         relays[0]={true,false,"test-off"};
     }
@@ -50,21 +51,27 @@ int main() {
     assert(!validateEnergyConfig(decoded).empty());
 
     h.drop(1000);
-    const uint32_t due=4500+BoilerShedding::minimumOffMs;
+    const uint32_t due=4500+BoilerHold::minimumOffMs;
+    assert(h.controller.holds()[0].remainingMs(4500)==BoilerHold::minimumOffMs);
+    assert(!h.controller.holds()[1].active);
     assert(h.sample(due-12000,2200,0).index==-1);
     assert(h.sample(due-1,2200,0).index==-1);
+    assert(h.controller.holds()[0].remainingMs(due-1)==1);
     assert(h.sample(due,2600,0).index==-1); // Present load is normal, projected load exceeds 4300 W.
+    assert(h.controller.holds()[0].active&&h.controller.holds()[0].remainingMs(due)==0);
     assert(h.sample(due+1000,2200,0).index==-1);
     assert(h.sample(due+11000,2200,0,0,true).index==-1);
     assert(h.sample(due+12000,2200,0).index==-1);
     auto restore=h.sample(due+22000,2200,0);
     assert(restore.index==0&&restore.on);
     h.controller.begin(restore,due+22000);
+    assert(!h.controller.holds()[0].active);
     assert(h.sample(due+37000,2200,0).index==-1); // Ambiguous ON response is not retried.
 
     TestHome manual;manual.drop(1000);
     manual.relays[0].tag="another-controller";
     assert(manual.sample(due+5000,1000,0).index==-1);
+    assert(!manual.controller.holds()[0].active);
     assert(manual.sample(due+16000,1000,0).index==-1);
     TestHome reboot;
     reboot.relays[0]={true,false,"test-off"};
@@ -83,8 +90,9 @@ int main() {
     TestHome wrap;
     const uint32_t start=0xfffff000;
     wrap.drop(start);
-    const uint32_t wrapDue=start+3500+BoilerShedding::minimumOffMs;
+    const uint32_t wrapDue=start+3500+BoilerHold::minimumOffMs;
     assert(wrap.sample(wrapDue-11000,1500,0).index==-1);
     assert(wrap.sample(wrapDue-1,1500,0).index==-1);
+    assert(wrap.controller.holds()[0].remainingMs(wrapDue-1)==1);
     assert(wrap.sample(wrapDue,1500,0).on);
 }
