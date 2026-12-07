@@ -323,8 +323,14 @@ function boilerQuickActions(){
       const disabled=sceneBusy||!d.controllable?'disabled':'';
       const name=esc(d.name);
       const target=esc(d.id);
+      const relay=d.available?d.state?.relay_on:null;
+      const status=relay===true?'on':relay===false?'off':'stale';
+      const statusText={on:'Acceso',off:'Spento',stale:'Non aggiornato'}[status];
       return `<div class="boiler-quick-group" role="group" aria-label="${name}">
-        <strong>${esc(d.name.replace(/^Boiler\s+/i,''))}</strong>
+        <div class="boiler-quick-label">
+          <strong>${esc(d.name.replace(/^Boiler\s+/i,''))}</strong>
+          <small class="boiler-quick-status is-${status}">${statusText}</small>
+        </div>
         <button class="btn primary" data-scene="boilers-on" data-scene-device="${target}" aria-label="Accendi ${name}" ${disabled}>Accendi</button>
         <button class="btn" data-scene="boilers-off" data-scene-device="${target}" aria-label="Spegni ${name}" ${disabled}>Spegni</button>
       </div>`;
