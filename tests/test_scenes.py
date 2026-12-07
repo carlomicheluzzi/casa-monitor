@@ -62,6 +62,25 @@ class SceneTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.home.devices['carlo']['state']['relay_on'])
         self.assertTrue(self.home.devices['gloria']['state']['relay_on'])
 
+    async def test_single_boiler_preview_and_confirmation_keep_the_selected_device(self):
+        self.add('carlo','submeter','Shelly',{'relay_on':False},boiler_control=True)
+        self.add('gloria','submeter','Shelly',{'relay_on':False},boiler_control=True)
+        self.add('laundry','submeter','Shelly',{'relay_on':False})
+        for selected, other in [('carlo','gloria'), ('gloria','carlo')]:
+            for scene, on in [('boilers-on',True), ('boilers-off',False)]:
+                self.provider.command.reset_mock()
+                preview = self.engine.preview(scene,device_id=selected)
+                self.assertEqual([row['id'] for row in preview['plan']],[selected])
+                self.provider.command.assert_not_awaited()
+                self.engine.start(preview['token'])
+                await self.engine.task
+                self.provider.command.assert_awaited_once_with(self.home.devices[selected],{'action':'on','value':on})
+                self.assertIs(self.home.devices[selected]['state']['relay_on'],on)
+                self.assertFalse(self.home.devices[other]['state']['relay_on'])
+        for scene, target in [('boilers-on','laundry'),('boilers-off','missing'),('lights-off','carlo')]:
+            with self.assertRaises(ValueError):
+                self.engine.preview(scene,device_id=target)
+
     async def test_exit_and_return_restore_previous_state_not_arbitrary_targets(self):
         job=await self.run_scene('leave')
         self.assertEqual(job['status'],'done')

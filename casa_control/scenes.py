@@ -47,7 +47,7 @@ class Scenes:
                 'restore_lights_count':len(self.memory.get('lights',{})),
                 'boilers_configured':any(entry[0]=='boilers-on' for entry in definitions)}
 
-    def plan(self, scene, groups=None):
+    def plan(self, scene, groups=None, device_id=None):
         definitions = self.definitions()
         if not isinstance(scene,str) or scene not in {d[0] for d in definitions}:
             raise ValueError('Scenario non riconosciuto')
@@ -60,8 +60,14 @@ class Scenes:
             raise ValueError('Scelte dello scenario non valide')
         if scene in ('leave','return') and not groups:
             raise ValueError('Seleziona almeno una funzione')
+        devices = self.home.devices.values()
+        if device_id is not None:
+            device = self.home.devices.get(device_id) if isinstance(device_id, str) else None
+            if scene not in ('boilers-on', 'boilers-off') or not device or not device.get('boiler_control'):
+                raise ValueError('Boiler non abilitato per questo comando')
+            devices = (device,)
         plan = []
-        for d in self.home.devices.values():
+        for d in devices:
             group, commands, desired, restore = None, [], {}, False
             light = d['kind'] in ('light','dimmer')
             climate = d['brand']=='Tado' and d['kind'] in ('sensor','thermostat')
@@ -119,14 +125,14 @@ class Scenes:
                          'commands':commands,'desired':desired,'before':before,'restore':restore,'skip':reason})
         return plan
 
-    def preview(self, scene, groups=None):
+    def preview(self, scene, groups=None, device_id=None):
         if self.active or self.stopping:
             raise ValueError('Attendi il completamento dello scenario in corso')
-        plan = self.plan(scene, groups)
+        plan = self.plan(scene, groups, device_id)
         now = time.time()
         self.previews = {k:v for k,v in self.previews.items() if v['expires'] > now}
         token = secrets.token_urlsafe(24)
-        value = {'token':token, 'scene':scene,'groups':groups,'expires':now+90,'plan':plan,'job_id':None}
+        value = {'token':token, 'scene':scene,'groups':groups,'device_id':device_id,'expires':now+90,'plan':plan,'job_id':None}
         self.previews[token] = value
         return deepcopy(value)
 
@@ -158,7 +164,7 @@ class Scenes:
         try:
             # Re-evaluate freshness and restore conflicts immediately before each device.
             for entry in preview['plan']:
-                plan = self.plan(preview['scene'], preview['groups'])
+                plan = self.plan(preview['scene'], preview['groups'], preview['device_id'])
                 item = next((p for p in plan if p['id']==entry['id']), None)
                 if not item:
                     continue

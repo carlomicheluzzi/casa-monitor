@@ -185,6 +185,10 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
 .quick-action-heading p{color:var(--muted);font-size:12px;line-height:1.35;margin:0}
 .quick-action-buttons{display:flex;flex-wrap:wrap;gap:8px}
 .quick-action-buttons .btn{min-height:44px;padding-block:7px}
+.boiler-quick-groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:8px 12px}
+.boiler-quick-group{display:flex;align-items:center;gap:6px;min-width:0}
+.boiler-quick-group strong{margin-right:3px;font-size:13px;font-weight:650;overflow-wrap:anywhere;min-width:0}
+.boiler-quick-group .btn{min-height:44px;padding:7px 10px;flex-shrink:0}
 .btn.heating-boost{background:var(--amber);border-color:var(--amber);color:#24190e;font-weight:650}
 .btn.heating-boost:hover{background:#ffdf9a;border-color:#ffdf9a}
 .device-link-code{font-size:32px;font-weight:650;letter-spacing:.1em;margin:12px 0}

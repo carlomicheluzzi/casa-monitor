@@ -259,9 +259,10 @@ async def energy_csv(request):
 
 async def scene_preview(request):
     value = await payload(request)
-    if not isinstance(value,dict) or set(value)-{'scene','groups'} or 'scene' not in value:
+    if (not isinstance(value,dict) or set(value)-{'scene','groups','device_id'} or 'scene' not in value
+            or 'device_id' in value and not isinstance(value['device_id'],str)):
         raise ValueError('Scenario non valido')
-    return web.json_response(request.app[SCENES].preview(value['scene'],value.get('groups')))
+    return web.json_response(request.app[SCENES].preview(value['scene'],value.get('groups'),value.get('device_id')))
 
 
 async def scene_start(request):
