@@ -19,6 +19,46 @@ const defaultStandbySchedule = {start:'00:00',end:'06:00'};
 function inQuietStandby(clock, {start,end}){
   return start < end ? clock >= start && clock < end : clock >= start || clock < end;
 }
+function easterSunday(year){
+  // Oudin's Gregorian calculation: https://aa.usno.navy.mil/faq/easter
+  const divide=(value,divisor)=>Math.trunc(value/divisor);
+  const century=divide(year,100),goldenNumber=year%19;
+  const correction=divide(century-17,25);
+  const epact=(century-divide(century,4)-divide(century-correction,3)+19*goldenNumber+15)%30;
+  const adjusted=epact-divide(epact,28)*(1-divide(epact,28)*divide(29,epact+1)*divide(21-goldenNumber,11));
+  const weekday=(year+divide(year,4)+adjusted+2-century+divide(century,4))%7;
+  const offset=adjusted-weekday;
+  const month=3+divide(offset+40,44);
+  return Date.UTC(year,month-1,offset+28-31*divide(month,4));
+}
+function ambientSeason(dateKey){
+  const [year,month,day]=dateKey.split('-').map(Number);
+  if((month===12&&day===31)||(month===1&&day<=2))return 'new-year';
+  if(month===12)return 'christmas';
+  if(month===8&&day>=14&&day<=16)return 'ferragosto';
+  if(month===3||month===4){
+    const daysFromEaster=(Date.UTC(year,month-1,day)-easterSunday(year))/86400000;
+    if(Math.abs(daysFromEaster)<=1)return 'easter';
+  }
+  return '';
+}
+function renderAmbientSeason(season){
+  const layer=$('.ambient-season');
+  if(layer.dataset.season===season)return;
+  layer.dataset.season=season;
+  const decorations={
+    christmas:'<div class="season-hangers"><i></i><i></i><i></i></div><i class="season-tree left"></i><i class="season-tree right"></i>',
+    'new-year':'<i class="season-firework left"></i><i class="season-firework middle"></i><i class="season-firework right"></i>',
+    easter:'<div class="season-eggs left"><i></i><i></i><i></i></div><div class="season-eggs right"><i></i><i></i><i></i></div>',
+    ferragosto:'<i class="season-sun"></i><i class="season-waves"></i>',
+  };
+  const snow=season==='christmas'?Array.from({length:34},(_,index)=>{
+    const duration=12+Math.random()*15;
+    const size=index%5===0?8+Math.random()*5:2+Math.random()*3;
+    return `<i class="season-snow" style="--x:${(Math.random()*100).toFixed(2)}%;--size:${size.toFixed(1)}px;--drift:${(Math.random()*90-45).toFixed(1)}px;--duration:${duration.toFixed(2)}s;--delay:${(-Math.random()*duration).toFixed(2)}s">${index%5===0?'❄':''}</i>`;
+  }).join(''):'';
+  layer.innerHTML=(decorations[season]||'')+snow;
+}
 function ambientNumber(n,precision=0){return fmt(Number.isFinite(n)&&Math.abs(n)<.5?0:n,precision);}
 function ambientNotices(now){
   if(ambientFailure)return '';
@@ -46,12 +86,14 @@ if(inQuietStandby(clock,S?.standby_schedule||defaultStandbySchedule)){
   if(key===ambientRendered&&!force)return;
   ambientRendered=key;
   standby.dataset.mode='quiet';
+  renderAmbientSeason('');
   $('.ambient-screen').innerHTML=`<time class="sleep-time" datetime="${clock}">${clock}</time><p class="sleep-hint">Tocca per riattivare</p>`;
   return;
 }
 standby.dataset.mode='weather';
 const date=now.toLocaleDateString('it-IT',{timeZone:'Europe/Rome',weekday:'long',day:'numeric',month:'long'}),a=S?.ambient,weather=a?.weather||{},moon=a?.moon;
 const elapsed=Number.isFinite(weather.fetched_at)?Date.now()/1000-weather.fetched_at:Infinity,usable=elapsed>=0&&elapsed<=86400,current=usable&&weather.current&&Math.abs(Date.now()/1000-weather.current.at)<=7200?weather.current:null,todayKey=now.toLocaleDateString('en-CA',{timeZone:'Europe/Rome'}),today=usable&&weather.today?.date===todayKey?weather.today:null,days=usable?(weather.forecast||[]).filter(d=>d.date>todayKey).slice(0,3):[];
+renderAmbientSeason(ambientSeason(todayKey));
 const fresh=!ambientFailure&&weather.status==='fresh'&&elapsed<=5400&&!!current;
 const notices=ambientNotices(now);
 const key=JSON.stringify([date,clock,moon?.index,moon?.illumination_percent,weather.fetched_at,weather.status,current?.at,today?.date,days,fresh,notices]);if(key===ambientRendered&&!force)return;ambientRendered=key;
