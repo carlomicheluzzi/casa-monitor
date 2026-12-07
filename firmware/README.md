@@ -31,6 +31,8 @@ Il monitor usa le quattro letture fresche in LAN. Dopo un sovraccarico persisten
 
 La home mostra una riga di stato per ciascun distacco confermato dall’automazione. Il conto alla rovescia è arrotondato al minuto superiore. Alla scadenza, «Staccato · attesa riattacco» resta visibile finché l’automazione mantiene il riattacco in sospeso.
 
+Il firmware Shelly deve restituire il campo `tag` nello stato del relè per distinguere il distacco automatico da un comando manuale. Un Shelly compatibile che non espone ancora il campo viene segnalato in home e resta escluso dal distacco.
+
 ## Configurazione Shelly via USB
 
 Con il monitor collegato via USB e senza un altro monitor seriale aperto:

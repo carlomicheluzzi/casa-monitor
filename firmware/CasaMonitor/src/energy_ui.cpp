@@ -82,9 +82,9 @@ void EnergyUi::init(lv_obj_t *home,lv_obj_t *settings) {
     alarmLabel=label(home,16,139,768,"Collegamento a Shelly Cloud…",&casa_font_16,AMBER);
     for(size_t i=0;i<boilerNames.size();++i) {
         const int x=16+int(i)*392;
-        boilerNames[i]=label(home,x,161,122,"",&casa_font_16);
+        boilerNames[i]=label(home,x,161,164,"",&casa_font_14);
         lv_obj_set_height(boilerNames[i],20);lv_label_set_long_mode(boilerNames[i],LV_LABEL_LONG_DOT);
-        boilerStatuses[i]=label(home,x+126,161,250,"",&casa_font_16,AMBER);
+        boilerStatuses[i]=label(home,x+168,161,208,"",&casa_font_14,AMBER);
         show(boilerNames[i],false);show(boilerStatuses[i],false);
     }
     for(size_t i=0;i<4;++i) {
@@ -283,11 +283,13 @@ EnergyRequest EnergyUi::takeRequest(){auto r=request;request={};return r;}
 void EnergyUi::updateBoilers(const BoilerHolds &holds,uint32_t now) {
     for(size_t i=0;i<holds.size();++i) {
         const auto &hold=holds[i];
-        show(boilerNames[i],hold.active);show(boilerStatuses[i],hold.active);
-        if(!hold.active)continue;
+        const bool visible=hold.active||hold.needsUpdate;
+        show(boilerNames[i],visible);show(boilerStatuses[i],visible);
+        if(!visible)continue;
         const auto minutes=(hold.remainingMs(now)+59999)/60000;
-        text(boilerNames[i],cached.sources[i+4].name);
-        text(boilerStatuses[i],minutes?"Staccato · verifica tra "+std::to_string(minutes)+" min":"Staccato · attesa riattacco");
+        const auto &source=cached.sources[i+4];
+        text(boilerNames[i],source.name+(source.zone>=0?" · Zona "+std::to_string(source.zone+1):""));
+        text(boilerStatuses[i],hold.needsUpdate?"Aggiorna firmware Shelly":minutes?"Staccato · verifica tra "+std::to_string(minutes)+" min":"Staccato · attesa riattacco");
     }
 }
 void EnergyUi::update(const EnergyModel &m,bool demo,int scenario,bool audioAvailable,const std::vector<MeterSource> &catalog) {

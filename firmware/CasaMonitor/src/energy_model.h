@@ -12,6 +12,7 @@ struct BoilerHold {
     static constexpr uint32_t minimumOffMs=30*60*1000;
     bool active=false;
     uint32_t offSince=0;
+    bool needsUpdate=false;
 
     uint32_t remainingMs(uint32_t now) const {
         const uint32_t elapsed=now-offSince;

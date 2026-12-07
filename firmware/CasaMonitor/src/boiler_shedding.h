@@ -7,6 +7,7 @@ namespace casa {
 struct BoilerRelay {
     bool known=false, on=false;
     std::string tag;
+    bool needsUpdate=false;
 };
 
 struct BoilerAction {

@@ -63,7 +63,8 @@ BoilerRelay boilerRelay(const std::string &body,bool statusObject) {
     auto *id=field("id"),*output=field("output"),*tag=field("tag");
     const bool ready=cJSON_IsNumber(id)&&id->valuedouble==0&&cJSON_IsBool(output)
         &&!field("timer_started_at")&&!cJSON_GetArraySize(field("errors"));
-    BoilerRelay result{ready,cJSON_IsTrue(output),cJSON_IsString(tag)?tag->valuestring:""};
+    const bool tagSupported=cJSON_IsString(tag)||cJSON_IsNull(tag);
+    BoilerRelay result{ready&&tagSupported,cJSON_IsTrue(output),cJSON_IsString(tag)?tag->valuestring:"",ready&&!tag};
     cJSON_Delete(root);
     return result;
 }
@@ -182,7 +183,11 @@ void LocalService::task(){
         }
         std::vector<LocalDeviceView> v;for(const auto &n:nodes)v.push_back({n.endpoint,n.model,n.status});
         xSemaphoreTake(mutex,portMAX_DELAY);
-        if(gen==generation){readings=raw;views=std::move(v);catalog=inventory;boilerHolds=shedding.holds();}
+        if(gen==generation){
+            readings=raw;views=std::move(v);catalog=inventory;boilerHolds=shedding.holds();
+            for(size_t i=0;i<relays.size();++i)
+                boilerHolds[i].needsUpdate=plan.boilerWatts[i]&&relays[i].needsUpdate&&BoilerShedding::fresh(raw[i+4],millis());
+        }
         xSemaphoreGive(mutex);
         vTaskDelay(pdMS_TO_TICKS(50));
     }

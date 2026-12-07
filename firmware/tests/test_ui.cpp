@@ -140,10 +140,13 @@ int main(int argc,char **argv) {
     ui.energy.update(energy,false,0,true,catalog);layout();lv_refr_now(nullptr);
     flushCount=0;ui.energy.update(energy,false,0,true,catalog);layout();lv_refr_now(nullptr);
     CHECK(flushCount==0); // Also outside simulation, with its button hidden.
+    energy.config.sources[4].zone=0;
+    energy.config.sources[5].zone=1;
+    ui.energy.update(energy,false,0,true,catalog);
     BoilerHolds holds{{{true,1000},{true,61000}}};
     ui.energy.updateBoilers(holds,61000);
     render(out+"/energy-boiler-countdown.ppm");
-    auto *carlo=findText(lv_scr_act(),"Boiler Carlo");auto *gloria=findText(lv_scr_act(),"Boiler Gloria");
+    auto *carlo=findText(lv_scr_act(),"Boiler Carlo · Zona 1");auto *gloria=findText(lv_scr_act(),"Boiler Gloria · Zona 2");
     auto *carloTimer=findText(lv_scr_act(),"Staccato · verifica tra 29 min");
     auto *gloriaTimer=findText(lv_scr_act(),"Staccato · verifica tra 30 min");
     CHECK(carlo&&gloria&&carloTimer&&gloriaTimer);
@@ -163,6 +166,10 @@ int main(int argc,char **argv) {
     CHECK(!findText(lv_scr_act(),"Boiler Carlo")&&findText(lv_scr_act(),"Boiler Gloria"));
     ui.energy.updateBoilers({},carloDue);
     CHECK(!findText(lv_scr_act(),"Boiler Gloria"));
+    holds[0].needsUpdate=true;
+    ui.energy.updateBoilers(holds,carloDue);
+    CHECK(findText(lv_scr_act(),"Aggiorna firmware Shelly"));
+    ui.energy.updateBoilers({},carloDue);
     click(ui.energy.tiles[2]);ui.energy.update(energy,true,0,true,catalog);render(out+"/energy-detail.ppm");
     ui.energy.closeOverlay();
     // Readable units, bounded chart labels, hidden technical details and gaps in
