@@ -174,13 +174,17 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
 @media(max-width:750px){.appliance-grid{grid-template-columns:minmax(0,1fr)}}
 
 /* Tado quick actions on the home screen. */
-.heating-quick{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px 22px;margin-bottom:18px;padding:12px 15px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
-.heating-quick-info{display:flex;align-items:center;gap:13px;min-width:0}
-.heating-quick-icon{display:grid;place-items:center;flex:none;width:42px;height:42px;border-radius:10px;background:#ffcd7017;color:var(--amber)}
-.heating-quick-info h2{font-size:16px;margin:0 0 4px}
-.heating-quick-info p{color:var(--muted);font-size:13px;line-height:1.4;margin:0}
-.heating-quick-controls{display:flex;flex-wrap:wrap;gap:8px}
-.boiler-quick .heating-quick-icon{background:#69b5ff18;color:var(--blue)}
+.quick-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:12px;margin-bottom:14px}
+.quick-actions:empty{display:none}
+.quick-action{display:flex;flex-direction:column;justify-content:space-between;gap:6px;min-width:0;padding:8px 12px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.quick-action-heading{display:flex;align-items:center;gap:9px;min-width:0}
+.quick-action-heading>div{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 10px}
+.quick-action-icon{display:grid;place-items:center;flex:none;width:24px;height:24px;color:var(--blue)}
+.tado-quick .quick-action-icon{color:var(--amber)}
+.quick-action-heading h2{font-size:15px;margin:0}
+.quick-action-heading p{color:var(--muted);font-size:12px;line-height:1.35;margin:0}
+.quick-action-buttons{display:flex;flex-wrap:wrap;gap:8px}
+.quick-action-buttons .btn{min-height:44px;padding-block:7px}
 .btn.heating-boost{background:var(--amber);border-color:var(--amber);color:#24190e;font-weight:650}
 .btn.heating-boost:hover{background:#ffdf9a;border-color:#ffdf9a}
 .device-link-code{font-size:32px;font-weight:650;letter-spacing:.1em;margin:12px 0}
