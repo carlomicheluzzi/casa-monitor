@@ -95,6 +95,7 @@ class Home:
         self.providers = {brand: {'status': 'waiting', 'message': 'Connessione in corso'} for brand in TTL}
         self.events = []
         self.alarm_active = False
+        self.last_overload = None
         self.history = sqlite3.connect(self.data/'history.sqlite')
         self.history.execute('CREATE TABLE IF NOT EXISTS energy (at REAL PRIMARY KEY, watts REAL)')
         from .energy_history import EnergyHistory
@@ -249,13 +250,20 @@ class Home:
         valid = len(meters) == 4 and all(self.available(d) and number(d['state'].get('power_w')) for d in meters)
         total = sum(d['state']['power_w'] for d in meters) if valid else None
         if total is not None:
-            if total > self.settings['limit_w']:
+            limit = self.settings['limit_w']
+            if not self.alarm_active and total > limit:
                 self.alarm_active = True
-            elif total <= self.settings['limit_w'] - self.settings['hysteresis_w']:
+                self.last_overload = {'started_at': time.time(), 'cleared_at': None,
+                                      'peak_w': total, 'limit_w': limit}
+            elif self.alarm_active and total <= limit - self.settings['hysteresis_w']:
                 self.alarm_active = False
+                self.last_overload['cleared_at'] = time.time()
+            elif self.alarm_active:
+                self.last_overload['peak_w'] = max(self.last_overload['peak_w'], total)
         return {'total_w': total, 'complete': valid, 'limit_w': self.settings['limit_w'],
                 'margin_w': self.settings['limit_w'] - total if total is not None else None,
-                'status': 'alarm' if self.alarm_active else 'unknown' if total is None else 'warning' if total >= self.settings['warning_w'] else 'normal'}
+                'status': 'alarm' if self.alarm_active else 'unknown' if total is None else 'warning' if total >= self.settings['warning_w'] else 'normal',
+                'last_overload': self.last_overload.copy() if self.last_overload else None}
 
     def snapshot(self):
         now = time.time()

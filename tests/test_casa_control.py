@@ -36,6 +36,30 @@ class HomeTests(unittest.TestCase):
         self.home.update('0', {'power_w': 100})
         self.assertEqual(self.home.energy()['status'], 'normal')
 
+    def test_latest_overload_retains_peak_and_recovery(self):
+        for i in range(4):
+            self.add(str(i), 'meter', 'Shelly')
+            self.home.update(str(i), {'power_w': 1000})
+        self.assertIsNone(self.home.energy()['last_overload'])
+        self.home.update('0', {'power_w': 1700})
+        first = self.home.energy()['last_overload']
+        self.assertEqual(first['peak_w'], 4700)
+        self.assertIsNone(first['cleared_at'])
+        self.home.update('0', {'power_w': 2000})
+        self.assertEqual(self.home.energy()['last_overload']['peak_w'], 5000)
+        self.assertEqual(first['peak_w'], 4700)
+        self.home.fail('0')
+        self.assertIsNone(self.home.energy()['last_overload']['cleared_at'])
+        self.home.update('0', {'power_w': 100})
+        recovered = self.home.energy()['last_overload']
+        self.assertEqual(recovered['started_at'], first['started_at'])
+        self.assertGreaterEqual(recovered['cleared_at'], first['started_at'])
+        self.assertEqual(recovered['peak_w'], 5000)
+        self.home.update('0', {'power_w': 1600})
+        latest = self.home.energy()['last_overload']
+        self.assertIsNone(latest['cleared_at'])
+        self.assertEqual(latest['peak_w'], 4600)
+
     def test_commands_require_fresh_state_and_exact_capabilities(self):
         d = self.add('light', 'light')
         with self.assertRaises(ValueError): self.home.validate_command('light', {'action': 'on', 'value': True})
