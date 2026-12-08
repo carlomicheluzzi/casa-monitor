@@ -368,13 +368,14 @@ function boilerQuickActions(){
       const relay=d.available?d.state?.relay_on:null;
       const status=relay===true?'on':relay===false?'off':'stale';
       const statusText={on:'Acceso',off:'Spento',stale:'Non aggiornato'}[status];
+      const command=relay===true?'Spegni':'Accendi';
       return `<div class="boiler-quick-group" role="group" aria-label="${name}">
         <div class="boiler-quick-label">
           <strong>${esc(d.name.replace(/^Boiler\s+/i,''))}</strong>
           <small class="boiler-quick-status is-${status}">${statusText}</small>
         </div>
-        <button class="btn primary" data-scene="boilers-on" data-scene-device="${target}" aria-label="Accendi ${name}" ${disabled}>Accendi</button>
-        <button class="btn" data-scene="boilers-off" data-scene-device="${target}" aria-label="Spegni ${name}" ${disabled}>Spegni</button>
+        ${relay===true?`<div class="boiler-quick-power"><small>Potenza ora</small><strong>${watt(d.state.power_w)}</strong></div>`:''}
+        ${status!=='stale'?`<button class="btn ${relay===false?'primary':''}" data-scene="${relay?'boilers-off':'boilers-on'}" data-scene-device="${target}" aria-label="${command} ${name}" ${disabled}>${command}</button>`:''}
       </div>`;
     }).join('')}</div>
   </section>`;
