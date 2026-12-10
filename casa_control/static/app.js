@@ -308,15 +308,22 @@ function roomCard(r){const state=r.lights_total?(r.lights_unknown?`${r.lights_on
 function unusualEnergyZones(){
   return [...new Set((S.insights?.alerts||[]).filter(a=>!a.cleared_at).map(a=>a.zone))];
 }
+const overloadReviewMs=10*60*1000;
+function visibleEnergyOverload(){
+  const {status,last_overload:last}=S.energy;
+  if(status==='alarm')return last;
+  const clearedAt=last?.cleared_at;
+  return Number.isFinite(clearedAt)&&Date.now()<clearedAt*1000+overloadReviewMs?last:null;
+}
 function energyAlertButton(){
   const active=S.energy.status==='alarm';
   const unusual=unusualEnergyZones().length>0;
-  const label=active?'Allarme potenza attivo':unusual?'Consumi insoliti da verificare':S.energy.last_overload?'Ultimo sovraccarico rientrato':'';
+  const label=active?'Allarme potenza attivo':unusual?'Consumi insoliti da verificare':visibleEnergyOverload()?'Ultimo sovraccarico rientrato':'';
   return label?`<button id="energy-alert-button" class="icon-button energy-alert ${active?'is-active':unusual?'is-unusual':''}"
     type="button" data-action="energy-alert" aria-haspopup="dialog" aria-label="${label}: apri dettagli" title="${label}">${icon('warning')}</button>`:'';
 }
 function energyAlertDetails(){
-  const energy=S.energy, last=energy.last_overload, active=energy.status==='alarm';
+  const energy=S.energy, last=visibleEnergyOverload(), active=energy.status==='alarm';
   const rows=[];
   if(active||last){
     rows.push(['Potenza attuale',energy.complete?watt(energy.total_w):'Letture incomplete']);
@@ -490,7 +497,7 @@ if(settingsTab==='rooms')return `<h2>Stanze e zone elettriche</h2><p>La zona des
 return `<h2>Software e aggiornamenti</h2><p>Casa Control è un progetto distinto dal firmware del monitor energia.</p><div class="panel"><div class="details-grid"><div class="detail-item"><small>Versione</small><strong>Casa Control ${S.version}</strong></div><div class="detail-item"><small>Ambiente</small><strong>${S.network.platform==='Linux'?'Raspberry Pi · pannello autonomo':'Mac · sviluppo locale'}</strong></div><div class="detail-item"><small>Canale Raspberry</small><strong>${S.updates?.enabled?'Configurato · ogni 5 minuti':'Da attivare sul Raspberry'}</strong></div><div class="detail-item"><small>Repository</small><strong>carlomicheluzzi/casa-monitor</strong></div></div>${btn('Controlla release Casa Control','update-check','refresh')}<p id="update-result" class="page-description">${esc(updateMessage||S.updates?.message||'Controlla la disponibilità di una release firmata.')}</p></div><div class="alert">Il Raspberry scarica le release firmate di Casa Control e conserva abbinamenti e preferenze. L’installazione attende le tapparelle ferme. Se il nuovo servizio non parte, torna alla versione precedente. Il canale automatico richiede una prima attivazione sul Raspberry.</div>`;
 }
 function settingsView(){return `${header('Impostazioni','Il pannello, i collegamenti e le preferenze di casa.')}<div class="settings-layout"><nav class="settings-menu" aria-label="Sezioni impostazioni">${settingsTabs.map(([id,ic,label])=>`<button class="settings-tab ${settingsTab===id?'active':''}" data-settings-tab="${id}">${icon(ic)}${label}</button>`).join('')}</nav><section class="settings-body">${settingsContent()}</section></div>`;}
-function render(force=false){if(!S)return;document.body.dataset.view=route;$('#sidebar').innerHTML=`<button class="brand" data-route="home" aria-label="Casa Control, panoramica">${icon('home')}</button>${nav.map(([id,ic,label])=>`<button class="nav-button ${route===id||route==='room'&&id==='rooms'||route==='appliances'&&id==='devices'?'active':''} ${id==='settings'?'nav-bottom':''}" data-route="${id}" ${route===id?'aria-current="page"':''}>${icon(ic)}<span>${label}</span></button>`).join('')}<span class="sidebar-version">v${S.version}</span>`;const ready=Object.values(S.providers).filter(p=>p.status==='online').length;const alertFocused=document.activeElement?.id==='energy-alert-button';$('#topbar').innerHTML=`<div class="identity"><strong>${esc(S.settings.panel_name)}</strong><span>Il controllo di casa</span></div><div class="top-tools">${route==='home'?energyAlertButton():''}<span class="connection ${ready<4?'waiting':''}"><span class="dot"></span>${ready===4?'Casa connessa':`${ready}/4 collegamenti locali`}</span><time class="clock">${new Date().toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})}</time><button class="icon-button" data-action="sleep" aria-label="Metti il pannello in standby">${icon('moon')}</button><button class="icon-button fullscreen-button" data-action="fullscreen" aria-label="Schermo intero">${icon('expand')}</button></div>`;if(alertFocused)$('#energy-alert-button')?.focus({preventScroll:true});
+function render(force=false){if(!S)return;document.body.dataset.view=route;$('#sidebar').innerHTML=`<button class="brand" data-route="home" aria-label="Casa Control, panoramica">${icon('home')}</button>${nav.map(([id,ic,label])=>`<button class="nav-button ${route===id||route==='room'&&id==='rooms'||route==='appliances'&&id==='devices'?'active':''} ${id==='settings'?'nav-bottom':''}" data-route="${id}" ${route===id?'aria-current="page"':''}>${icon(ic)}<span>${label}</span></button>`).join('')}<span class="sidebar-version">v${S.version}</span>`;const ready=Object.values(S.providers).filter(p=>p.status==='online').length;const alertFocused=document.activeElement?.id==='energy-alert-button';$('#topbar').innerHTML=`<div class="identity"><strong>${esc(S.settings.panel_name)}</strong><span>Il controllo di casa</span></div><div class="top-tools">${route==='home'?energyAlertButton():''}<span class="connection ${ready<4?'waiting':''}"><span class="dot"></span>${ready===4?'Casa connessa':`${ready}/4 collegamenti locali`}</span><time class="clock">${new Date().toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})}</time><button class="icon-button" data-action="sleep" aria-label="Metti il pannello in standby">${icon('moon')}</button><button class="icon-button fullscreen-button" data-action="fullscreen" aria-label="Schermo intero">${icon('expand')}</button></div>`;if(alertFocused)($('#energy-alert-button')||$('#main')).focus({preventScroll:true});
 const announcement=$('#energy-alert-announcement');
 const alertMessage=route==='home'&&S.energy.status==='alarm'?'Allarme potenza attivo. Apri Avvisi energia per i dettagli.':'';
 if(announcement.textContent!==alertMessage)announcement.textContent=alertMessage;
