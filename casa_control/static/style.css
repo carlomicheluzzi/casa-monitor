@@ -31,9 +31,9 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
 .history-month{min-width:0;display:grid;align-content:end;gap:10px;padding:8px 2px;border-radius:8px;border:1px solid transparent;font-size:11px;color:var(--muted)}
 .history-month.selected{background:var(--raised);border-color:var(--blue)}
 .bar-pair{display:flex;align-items:end;justify-content:center;gap:4px;height:125px}
-.bar-pair i{width:14px;max-width:38%;display:block;border-radius:3px 3px 0 0;background:var(--blue)}
+.bar-pair i{height:var(--bar-height);min-height:3px;width:14px;max-width:38%;display:block;border-radius:3px 3px 0 0;background:var(--blue)}
 .bar-pair .bar-previous{background:var(--muted)}
-.bar-pair .missing{background:none;border:1px dashed var(--muted)}
+.bar-pair .missing{height:4px;background:none;border:1px dashed var(--muted)}
 .legend-current{color:var(--blue)}
 .history-note{margin-top:20px}.history-table{font-variant-numeric:tabular-nums}
 .btn.danger{border-color:var(--red);color:var(--red)}
@@ -378,4 +378,71 @@ body[data-view=energy] .history-summary .number{font-size:30px;margin:5px 0}
 @media(max-width:360px){
   .climate-overview{grid-template-columns:minmax(0,1fr)}
   .compact-top-actions:has(.energy-alert) .energy-tabs .filter{padding-inline:3px}
+}
+
+/* Give the four kiosk views the space available on a full-height touch display. */
+@media(min-width:1101px) and (min-height:740px){
+  body:is([data-view=departure],[data-view=scenes],[data-view=energy]) #main{display:flex;flex-direction:column;gap:14px;padding-block:16px}
+  body:is([data-view=departure],[data-view=scenes],[data-view=energy]) #topbar h1{font-size:29px}
+  body:is([data-view=departure],[data-view=scenes],[data-view=energy]) .compact-top-actions .btn{font-size:15px}
+  :is(.departure-grid,.scenes-grid,.energy-overview,.energy-secondary) .compact-card-heading h2{font-size:20px}
+
+  .departure-grid,.scene-feature-grid,.scenes-grid,.energy-overview{gap:14px;margin-bottom:0}
+  .departure-grid{flex:1}
+  .departure-card{display:flex;flex-direction:column;padding:13px 15px}
+  .departure-card>.compact-note{font-size:14px}
+  .departure-card .btn{font-size:14px;min-height:48px}
+  .departure-card .departure-rows{flex:1}
+  .departure-card .departure-row{min-height:39px}
+  .departure-card .departure-device strong{font-size:15px;white-space:normal;overflow-wrap:anywhere}
+  .departure-card .departure-device small{font-size:12px}
+  .departure-card .departure-row .pill{font-size:12px;padding:4px 6px}
+
+  .scene-feature{min-height:clamp(112px,17vh,158px);padding:20px;gap:16px}
+  .scene-feature strong{font-size:25px}
+  .scene-feature small{font-size:15px}
+  .scene-icon{padding:12px}
+  .scene-icon .icon{width:26px;height:26px}
+  .scenes-grid{flex:1;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(min-content,1fr))}
+  .scene-card{padding:15px;gap:8px}
+  .scene-card .btn{flex:1;min-height:42px;padding:8px 13px;font-size:16px}
+  .scene-results{flex:none}
+  .scene-results strong{font-size:16px}
+  .scene-results small{font-size:13px}
+
+  .energy-tabs .filter{font-size:15px}
+  .energy-overview{flex:1}
+  .energy-overview>.panel,.energy-meters,.history-overview>.panel{padding:16px}
+  .energy-total,.energy-zones,.energy-zone{display:flex;flex-direction:column}
+  .energy-total .energy-headline{margin:12px 0}
+  .energy-total .energy-headline .number{font-size:54px}
+  .energy-limits,.energy-graph-heading,.energy-total .chart-labels{font-size:14px}
+  .energy-graph-heading h3{font-size:17px}
+  .energy-total .chart{flex:1;min-height:160px;height:0}
+  .energy-zone{flex:1;margin-top:12px;padding:10px 12px}
+  .energy-zone-heading h3{font-size:17px}
+  .energy-zone-heading,.energy-circuit{font-size:16px}
+  .energy-circuit{flex:1;min-height:46px}
+  .energy-circuit small{font-size:13px}
+  .energy-meter{min-height:52px;font-size:15px}
+  .energy-insights{font-size:15px}
+
+  body[data-view=energy] :is(.history-filters,.history-summary){margin:0}
+  body[data-view=energy] .history-filters{padding:11px 14px}
+  .history-filters label,.history-summary small,.history-summary p{font-size:14px}
+  body[data-view=energy] .history-summary .number{font-size:34px}
+  .history-overview{flex:1;align-items:stretch}
+  .history-overview>.panel{display:flex;flex-direction:column}
+  .history-overview .history-table th,.history-overview .history-table td{padding:6px 8px;font-size:13px}
+  .history-overview .table-wrap:has(tbody tr:nth-child(2)){flex:1}
+  .history-overview .table-wrap:has(tbody tr:nth-child(2)) .history-table{height:100%}
+  .history-overview .history-bars{flex:1}
+  .history-overview .history-month{grid-template-rows:minmax(0,1fr) auto;font-size:13px}
+  .history-overview .bar-pair{height:auto}
+  .history-overview .history-help{align-self:flex-start;margin-top:0;font-size:14px}
+}
+
+@media(min-width:1101px) and (max-width:1200px) and (min-height:740px){
+  .departure-card{padding-block:10px}
+  .history-overview .history-table th,.history-overview .history-table td{padding:4px 6px;font-size:12px}
 }
