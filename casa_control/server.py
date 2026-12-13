@@ -2,6 +2,7 @@
 import argparse
 import asyncio
 import json
+import os
 import platform
 import secrets
 import socket
@@ -14,6 +15,7 @@ from aiohttp import web
 from . import VERSION
 from .model import Home, ROOT, DEFAULTS, validate_settings, validate_standby_schedule, write_json
 from .adapters import Providers, bounded_json
+from .morning_boilers import MorningBoilers
 from .tado_actions import TadoActions, TadoError
 from .home_connect import HomeConnectError
 from .updater import (FEED_URL, TARGET, verify_manifest, download, version,
@@ -400,12 +402,21 @@ def create_app(home=None, live=True):
                     app[INSIGHTS].observe(app[HOME].snapshot())
                     await asyncio.sleep(15)
             observations_task = asyncio.create_task(observations())
+            morning_task = None
+            if os.environ.get('CASA_UPDATE_SHARE'):
+                def occupied():
+                    return (app[SCENES].active or app[SCENES].stopping or app[FIRMWARE].busy
+                            or update_json(app[HOME].data/'update-maintenance.json').get('until', 0) > time.time())
+                morning_task = asyncio.create_task(MorningBoilers(app[HOME], providers).run(occupied, app[INFLIGHT]))
         yield
         await app[FIRMWARE].close()
         await app[SCENES].close()
         await app[WEATHER].close()
         if live:
             task.cancel(); maintenance_task.cancel(); observations_task.cancel(); appliance_task.cancel()
+            if morning_task:
+                morning_task.cancel()
+                await asyncio.gather(morning_task, return_exceptions=True)
             await asyncio.gather(task, maintenance_task, observations_task, appliance_task, return_exceptions=True)
             await providers.close()
         app[HOME].history.close()

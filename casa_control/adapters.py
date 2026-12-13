@@ -193,12 +193,15 @@ class Providers:
             self.submeter_hosts[serial] = host
         self.home.update(did, state)
 
-    async def set_boiler(self, device, on):
+    async def set_boiler(self, device, on, *, authorize=None):
         serial = device['serial']
         async with self.submeter_locks[serial]:
             try:
                 host = await self.verify_shelly_submeter(serial, self.submeter_hosts[serial])
                 before = await self.read_shelly_switch(host)
+                if authorize is not None and not authorize(before):
+                    self.home.update(device['id'], self.shelly_submeter_state(before))
+                    return False
                 tag = 'rpi-' + secrets.token_hex(6)
                 params = {'id': 0, 'on': on}
                 if 'tag' in before:
@@ -215,6 +218,7 @@ class Providers:
                 self.home.fail(device['id'], 'Comando non confermato dallo Shelly')
                 raise
             self.home.update(device['id'], self.shelly_submeter_state(switch))
+            return True
 
     async def bt_connect(self):
         from aiohomekit.characteristic_cache import CharacteristicCacheMemory
