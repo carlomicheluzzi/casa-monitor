@@ -76,8 +76,18 @@ void loop() {
     if(localRevision!=cloud.revision()){localRevision=cloud.revision();local.configure(options,cloud.live.config);}
     static int pendingDevicePage=0;
     std::string deviceResult;
-    if(deviceCommand.action==casa::DeviceAction::OpenDisplay||deviceCommand.action==casa::DeviceAction::OpenLocal||deviceCommand.action==casa::DeviceAction::OpenUpdates){
-        pendingDevicePage=deviceCommand.action==casa::DeviceAction::OpenDisplay?1:deviceCommand.action==casa::DeviceAction::OpenLocal?2:3;cloud.pause(true);
+    switch(deviceCommand.action) {
+        case casa::DeviceAction::OpenDisplay: pendingDevicePage=1; break;
+        case casa::DeviceAction::OpenLocal: pendingDevicePage=2; break;
+        case casa::DeviceAction::OpenUpdates: pendingDevicePage=3; break;
+        case casa::DeviceAction::OpenAudio: pendingDevicePage=4; break;
+        default: break;
+    }
+    if(pendingDevicePage) cloud.pause(true);
+    if(deviceCommand.action==casa::DeviceAction::SaveVolume){
+        deviceResult=audio.saveVolume(deviceCommand.volume)?"Volume salvato":"Salvataggio non riuscito";
+    }else if(deviceCommand.action==casa::DeviceAction::TestVolume){
+        audio.test(deviceCommand.volume);
     }else if(deviceCommand.action==casa::DeviceAction::Save){
         if(casa::saveDeviceOptions(deviceCommand.options)){
             options=deviceCommand.options;casa::configureDisplay(options);local.configure(options,cloud.live.config);updates.configure(options);deviceResult="Impostazioni salvate";
@@ -128,6 +138,7 @@ void loop() {
     }
     if(lvgl_port_lock(50)) {
         screen.update(connection);
+        deviceScreen.updateAudio(audio.volume(),audio.available());
         if(screen.networkVisible()){if(deviceScreen.visible())deviceScreen.close();pendingDevicePage=0;}
         if(pendingDevicePage&&!updateView.busy&&cloud.paused()){deviceScreen.update(options,localDevices,updateView);deviceScreen.open(pendingDevicePage);pendingDevicePage=0;}
         cloud.pause(deviceScreen.visible()||pendingDevicePage!=0);
