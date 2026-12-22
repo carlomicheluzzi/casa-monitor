@@ -23,7 +23,7 @@ void text(lv_obj_t *o,const std::string &s){if(std::strcmp(lv_label_get_text(o),
 bool checked(lv_obj_t *o){return lv_obj_has_state(o,LV_STATE_CHECKED);}
 void disabled(lv_obj_t *o,bool d){if(d)lv_obj_add_state(o,LV_STATE_DISABLED);else lv_obj_clear_state(o,LV_STATE_DISABLED);}
 }
-void DeviceUi::init(lv_obj_t *settings){displayButton=button(settings,16,220,768,"Display   →   Standby e luminosità");lanButton=button(settings,16,282,768,"Dispositivi locali   →   Rete Shelly e cloud di riserva");updateButton=button(settings,16,344,768,"Aggiornamenti   →   Versione e repository");audioButton=button(settings,16,406,768,"Audio   →   Volume degli avvisi");for(auto *o:{displayButton,lanButton,updateButton,audioButton})lv_obj_add_event_cb(o,event,LV_EVENT_CLICKED,this);}
+void DeviceUi::init(lv_obj_t *settings){displayButton=button(settings,16,220,768,"Display   →   Standby e luminosità");lanButton=button(settings,16,282,768,"Dispositivi locali   →   Rete Shelly e cloud di riserva");updateButton=button(settings,16,344,768,"Aggiornamenti   →   Versione e repository");audioButton=button(settings,16,406,768,"Audio   →   Volume e prova suono");for(auto *o:{displayButton,lanButton,updateButton,audioButton})lv_obj_add_event_cb(o,event,LV_EVENT_CLICKED,this);}
 void DeviceUi::close(){if(overlay){lv_obj_del(overlay);overlay=nullptr;}keyboard=nullptr;password=nullptr;checkButton=nullptr;installButton=nullptr;discoverButton=nullptr;saveButton=nullptr;deviceList=nullptr;volumeSlider=nullptr;volumeLabel=nullptr;volumeTest=nullptr;endpoints.clear();listText.clear();transient=false;}
 void DeviceUi::event(lv_event_t *e){static_cast<DeviceUi *>(lv_event_get_user_data(e))->handle(e);}
 void DeviceUi::open(int which){close();page=which;overlay=panel(lv_scr_act(),0,0,800,480);

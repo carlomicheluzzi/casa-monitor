@@ -75,38 +75,61 @@ void checkboxStyle(lv_obj_t *o) {
 }
 }
 void EnergyUi::init(lv_obj_t *home,lv_obj_t *settings) {
+    demoScenario=button(home,137,12,190,"Scenario: regolare");
+    show(demoScenario,false);
+    muteButton=button(home,337,12,122,"Silenzia");
+    lv_obj_set_style_pad_all(muteButton,0,0);
+    auto *caption=lv_obj_get_child(muteButton,0);
+    lv_obj_set_width(caption,82);lv_obj_align(caption,LV_ALIGN_CENTER,15,0);
+    // Keep the crossed bell independent of the font's symbol coverage.
+    static const lv_point_t bell[]={{10,2},{10,0},{10,2},{6,3},{4,6},{3,13},{1,16},{19,16},{17,13},{16,6},{14,3},{10,2}};
+    static const lv_point_t clapper[]={{8,19},{10,20},{12,19}};
+    static const lv_point_t slash[]={{0,0},{20,20}};
+    auto stroke=[&](const lv_point_t *points,unsigned count){
+        auto *line=lv_line_create(muteButton);
+        lv_line_set_points(line,points,count);
+        lv_obj_set_pos(line,12,11);
+        lv_obj_set_style_line_width(line,2,0);
+        lv_obj_set_style_line_rounded(line,true,0);
+        lv_obj_set_style_line_color(line,lv_color_hex(TEXT),0);
+        lv_obj_clear_flag(line,LV_OBJ_FLAG_CLICKABLE);
+    };
+    stroke(bell,12);stroke(clapper,3);stroke(slash,2);
+    lv_obj_add_state(muteButton,LV_STATE_DISABLED);
     demoButton=button(home,470,12,150,"Simulazione");
-    label(home,16,72,300,"POTENZA TOTALE",&casa_font_12,MUTED);
-    totalLabel=label(home,16,93,370,"— kW",&casa_font_32);
-    remaining=label(home,400,78,380,"Limite 4,50 kW\nMargine — kW",&casa_font_16,MUTED);
-    alarmLabel=label(home,16,139,768,"Collegamento a Shelly Cloud…",&casa_font_16,AMBER);
+    label(home,16,65,194,"Potenza totale",&casa_font_14,MUTED);
+    totalLabel=label(home,16,82,196,"— kW",&casa_font_32);
+    remaining=label(home,220,72,182,"Limite 4,50 kW\nMargine — kW",&casa_font_16,MUTED);
+    alarmLabel=label(home,408,71,376,"Collegamento a Shelly Cloud…",&casa_font_16,AMBER);
+    sourceLabel=label(home,408,99,376,"Shelly Cloud · dati da verificare",&casa_font_14,MUTED);
+    for(auto *o:{alarmLabel,sourceLabel}){
+        lv_obj_set_height(o,23);lv_label_set_long_mode(o,LV_LABEL_LONG_DOT);
+    }
     for(size_t i=0;i<boilerNames.size();++i) {
         const int x=16+int(i)*392;
-        boilerNames[i]=label(home,x,161,164,"",&casa_font_14);
-        lv_obj_set_height(boilerNames[i],20);lv_label_set_long_mode(boilerNames[i],LV_LABEL_LONG_DOT);
-        boilerStatuses[i]=label(home,x+168,161,208,"",&casa_font_14,AMBER);
-        show(boilerNames[i],false);show(boilerStatuses[i],false);
+        boilerNames[i]=label(home,x,153,164,"",&casa_font_14);
+        boilerStatuses[i]=label(home,x+168,153,208,"",&casa_font_14,AMBER);
+        for(auto *o:{boilerNames[i],boilerStatuses[i]}){
+            lv_obj_set_height(o,20);lv_label_set_long_mode(o,LV_LABEL_LONG_DOT);show(o,false);
+        }
     }
     for(size_t i=0;i<4;++i) {
         auto *tile=lv_btn_create(home);tiles[i]=tile;
-        lv_obj_set_pos(tile,16+(i%2)*392,182+(i/2)*104);lv_obj_set_size(tile,376,96);
+        lv_obj_set_pos(tile,16+(i%2)*392,158+(i/2)*160);lv_obj_set_size(tile,376,150);
         lv_obj_set_style_bg_color(tile,lv_color_hex(SURFACE),0);lv_obj_set_style_shadow_width(tile,0,0);
         lv_obj_set_style_border_width(tile,1,0);lv_obj_set_style_border_color(tile,lv_color_hex(LINE),0);
-        lv_obj_set_style_pad_all(tile,12,0);lv_obj_set_style_radius(tile,12,0);
-        names[i]=label(tile,0,0,350,"",&casa_font_14,MUTED);
-        lv_obj_set_height(names[i],18);lv_label_set_long_mode(names[i],LV_LABEL_LONG_DOT);
-        powers[i]=label(tile,0,24,350,"— W",&casa_font_32);
-        ages[i]=label(tile,0,64,350,"In attesa",&casa_font_12,MUTED);
-        lv_obj_set_height(ages[i],16);lv_label_set_long_mode(ages[i],LV_LABEL_LONG_DOT);
+        lv_obj_set_style_pad_all(tile,14,0);lv_obj_set_style_radius(tile,12,0);
+        names[i]=label(tile,0,0,346,"",&casa_font_24,TEXT);
+        lv_obj_set_height(names[i],32);lv_label_set_long_mode(names[i],LV_LABEL_LONG_DOT);
+        powers[i]=label(tile,0,0,346,"— W",&casa_font_32,BLUE);
+        lv_obj_align(powers[i],LV_ALIGN_LEFT_MID,0,4);
+        ages[i]=label(tile,0,0,346,"In attesa",&casa_font_16,MUTED);
+        lv_obj_set_height(ages[i],22);lv_label_set_long_mode(ages[i],LV_LABEL_LONG_DOT);
+        lv_obj_align(ages[i],LV_ALIGN_BOTTOM_LEFT,0,0);
         lv_obj_add_event_cb(tile,event,LV_EVENT_CLICKED,this);
     }
-    muteButton=button(home,16,394,230,"Silenzia allarme");
-    testButton=button(home,260,394,160,"Prova suono");
-    demoScenario=button(home,436,394,348,"Scenario: regolare");
-    sourceLabel=label(home,16,443,768,"Shelly Cloud · dati da verificare",&casa_font_12,MUTED);
-    lv_obj_set_height(sourceLabel,16);lv_label_set_long_mode(sourceLabel,LV_LABEL_LONG_DOT);
     settingsButton=button(settings,16,158,768,"Monitor, canali e apparecchi   →");
-    for(auto *o:{demoButton,muteButton,testButton,demoScenario,settingsButton})lv_obj_add_event_cb(o,event,LV_EVENT_CLICKED,this);
+    for(auto *o:{demoButton,muteButton,demoScenario,settingsButton})lv_obj_add_event_cb(o,event,LV_EVENT_CLICKED,this);
 
     configuration=panel(lv_scr_act(),0,0,800,480);show(configuration,false);
     label(configuration,16,18,600,"Impostazioni monitor",&casa_font_24);
@@ -217,7 +240,6 @@ void EnergyUi::handle(lv_event_t *e) {
     for(size_t i=0;i<tiles.size();++i)if(o==tiles[i]){openDetail(int(i));return;}
     if(o==demoButton)request.action=EnergyAction::ToggleDemo;
     else if(o==muteButton)request.action=EnergyAction::Mute;
-    else if(o==testButton)request.action=EnergyAction::TestAudio;
     else if(o==demoScenario){request.action=EnergyAction::Scenario;request.scenario=(selectedScenario+1)%4;}
     else if(o==settingsButton)openConfig();
     else if(o==detailInfoButton){show(detailInfoDialog,true);return;}
@@ -281,6 +303,15 @@ void EnergyUi::submit() {
 void EnergyUi::error(const std::string &message){text(configError,message);}
 EnergyRequest EnergyUi::takeRequest(){auto r=request;request={};return r;}
 void EnergyUi::updateBoilers(const BoilerHolds &holds,uint32_t now) {
+    const bool needed=std::any_of(holds.begin(),holds.end(),[](const auto &h){return h.active||h.needsUpdate;});
+    if(boilerRow!=needed){
+        boilerRow=needed;
+        const int height=needed?138:150;
+        for(size_t i=0;i<tiles.size();++i){
+            lv_obj_set_y(tiles[i],468-height-(1-int(i/2))*(height+10));
+            lv_obj_set_height(tiles[i],height);
+        }
+    }
     for(size_t i=0;i<holds.size();++i) {
         const auto &hold=holds[i];
         const bool visible=hold.active||hold.needsUpdate;
@@ -295,26 +326,33 @@ void EnergyUi::updateBoilers(const BoilerHolds &holds,uint32_t now) {
 void EnergyUi::update(const EnergyModel &m,bool demo,int scenario,bool audioAvailable,const std::vector<MeterSource> &catalog) {
     cached=m.config;choices=catalog;selectedScenario=scenario;
     uint32_t color=m.alarm?RED:!m.complete?AMBER:m.total>=m.config.warning?AMBER:GREEN;
-    text(totalLabel,value(m.total/1000,"kW",2));
-    text(remaining,"Limite "+value(m.config.limit/1000,"kW",2)+"\nMargine "+value((m.config.limit-m.total)/1000,"kW",2));
+    text(totalLabel,italianValue(m.total/1000,"kW",2));
+    text(remaining,"Limite "+italianValue(m.config.limit/1000,"kW",2)+"\nMargine "+italianValue((m.config.limit-m.total)/1000,"kW",2));
     std::string state=m.alarm?"ALLARME · soglia superata":!m.complete?((m.transport=="Shelly Cloud collegato"||m.transport=="Rete locale collegata"||m.transport=="Locale + Shelly Cloud")?"Attendo letture aggiornate":m.transport):m.total>=m.config.warning?"PREAVVISO · vicino alla soglia":"Consumi entro la soglia";
-    if(m.alarm&&!m.complete)state+=" · dati non disponibili";
-    text(alarmLabel,(demo?"SIMULAZIONE · ":"")+state);textColor(alarmLabel,color);
+    if(m.alarm&&!m.complete)state="ALLARME · dati assenti";
+    text(alarmLabel,state);textColor(alarmLabel,color);
     for(size_t i=0;i<4;++i){const auto &r=m.readings[i];text(names[i],cached.sources[i].name);
-        text(powers[i],value(r.available?r.power:MISSING,"W"));
-        textColor(powers[i],r.available?TEXT:MUTED);
+        text(powers[i],italianValue(r.available?r.power:MISSING,"W"));
+        textColor(powers[i],r.available?BLUE:MUTED);
         std::string info=r.available?value(r.voltage,"V",0)+" · aggiornato "+std::to_string(r.age)+" s fa · "+(r.local?"LAN":"Cloud"):r.reason;
         if(!r.available&&std::isfinite(r.power))info+=" · ultimo "+value(r.power,"W");
         text(ages[i],info);
     }
-    text(lv_obj_get_child(demoButton,0),demo?"Torna ai dati reali":"Simulazione");
-    text(lv_obj_get_child(muteButton,0),m.mutedSeconds?"Silenziato "+std::to_string(m.mutedSeconds)+" s":"Silenzia allarme");
-    if(m.alarm)lv_obj_clear_state(muteButton,LV_STATE_DISABLED);else lv_obj_add_state(muteButton,LV_STATE_DISABLED);
-    if(audioAvailable)lv_obj_clear_state(testButton,LV_STATE_DISABLED);else lv_obj_add_state(testButton,LV_STATE_DISABLED);
+    text(lv_obj_get_child(demoButton,0),demo?"Dati reali":"Simulazione");
+    const int nextMute=m.alarm?(m.mutedSeconds?2:1):0;
+    if(muteState!=nextMute){
+        muteState=nextMute;
+        const auto color=muteState==1?0xc4243b:muteState==2?0x754515:SURFACE;
+        lv_obj_set_style_bg_color(muteButton,lv_color_hex(color),0);
+        lv_obj_set_style_border_color(muteButton,lv_color_hex(muteState==1?RED:muteState==2?AMBER:LINE),0);
+        if(muteState==1)lv_obj_clear_state(muteButton,LV_STATE_DISABLED);
+        else lv_obj_add_state(muteButton,LV_STATE_DISABLED);
+    }
+    text(lv_obj_get_child(muteButton,0),m.mutedSeconds?std::to_string(m.mutedSeconds)+" s":"Silenzia");
     show(demoScenario,demo);
     const char *scenarios[]={"regolare","preavviso","superamento","perdita dati"};
     text(lv_obj_get_child(demoScenario,0),std::string("Scenario: ")+scenarios[std::max(0,std::min(scenario,3))]);
-    text(sourceLabel,std::string(demo?"Dati simulati":m.transport)+
+    text(sourceLabel,std::string(demo?"SIMULAZIONE":m.transport)+
         (cached.mappingConfirmed?"":" · verifica zone")+(audioAvailable?"":" · audio non disponibile"));
     if(detailIndex>=0){int i=detailIndex;const auto &r=m.readings[i];
         text(detailTitle,cached.sources[i].name);

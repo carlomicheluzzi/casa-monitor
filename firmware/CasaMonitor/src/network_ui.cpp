@@ -61,16 +61,16 @@ void NetworkUi::init() {
     home=panel(lv_scr_act(),0,0,800,480);
     settings=panel(lv_scr_act(),0,0,800,480);
     network=panel(lv_scr_act(),0,0,800,480);
-    label(home,16,20,480,"Casa / Energia",TEXT,&casa_font_24);
+    label(home,16,20,120,"Energia",TEXT,&casa_font_24);
     settingsButton=button(home,635,12,149,"Impostazioni");
-    homeStatus=label(home,16,465,768,"Avvio Wi-Fi…",MUTED,&casa_font_12);
+    homeStatus=label(home,16,128,768,"Avvio Wi-Fi…",MUTED,&casa_font_14);
+    lv_obj_set_height(homeStatus,20);lv_label_set_long_mode(homeStatus,LV_LABEL_LONG_DOT);
 
     label(settings,16,20,500,"Impostazioni",TEXT,&casa_font_24);
     auto *back=button(settings,635,12,149,"Torna al monitor");
     lv_obj_add_event_cb(back,event,LV_EVENT_CLICKED,this);
     networkButton=button(settings,16,97,768,"Rete Wi-Fi   →   Cambia rete e indirizzo IP");
     lv_obj_add_event_cb(networkButton,event,LV_EVENT_CLICKED,this);
-    label(settings,16,426,730,"Le impostazioni Wi-Fi restano disponibili anche senza Internet.",MUTED);
     energy.init(home,settings);
 
     label(network,16,20,500,"Rete Wi-Fi",TEXT,&casa_font_24);

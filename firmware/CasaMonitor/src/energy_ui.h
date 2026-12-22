@@ -3,7 +3,7 @@
 #include <lvgl.h>
 
 namespace casa {
-enum class EnergyAction {None,Mute,TestAudio,ToggleDemo,Scenario,SaveConfig};
+enum class EnergyAction {None,Mute,ToggleDemo,Scenario,SaveConfig};
 struct EnergyRequest {EnergyAction action=EnergyAction::None;int scenario=0;EnergyConfig config;};
 class EnergyUi {
 public:
@@ -14,7 +14,7 @@ public:
     EnergyRequest takeRequest();
     void error(const std::string &message);
     void closeOverlay();
-    lv_obj_t *demoButton=nullptr,*muteButton=nullptr,*testButton=nullptr,*settingsButton=nullptr;
+    lv_obj_t *demoButton=nullptr,*muteButton=nullptr,*settingsButton=nullptr;
     lv_obj_t *detailInfoButton=nullptr;
     std::array<lv_obj_t *,4> tiles{},powers{};
 private:
@@ -35,6 +35,8 @@ private:
     std::array<lv_obj_t *,3> zones{};
     std::array<lv_obj_t *,4> names{},ages{};
     std::vector<MeterSource> choices;
+    bool boilerRow=false;
+    int muteState=-1;
     EnergyConfig cached;
     EnergyRequest request;
     int detailIndex=-1;int selectedScenario=0;

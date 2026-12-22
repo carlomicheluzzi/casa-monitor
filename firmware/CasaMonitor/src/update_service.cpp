@@ -1,4 +1,7 @@
 #include "update_service.h"
+#include "ota_transfer.h"
+#include <memory>
+#include <esp_heap_caps.h>
 #include "crypto_util.h"
 #include "update_key.h"
 #include "version.h"
@@ -45,8 +48,8 @@ void UpdateService::begin(CloudService &c){cloud=&c;mutex=xSemaphoreCreateMutex(
     // OTA runs on the existing cloud worker after it releases its TLS socket.
     // No additional permanent task stack and no simultaneous TLS handshakes.
 }
-void UpdateService::configure(const DeviceOptions &v){xSemaphoreTake(mutex,portMAX_DELAY);bool changed=options.manifestUrl!=v.manifestUrl;options=v;++generation;if(changed){release={};view.available=false;view.version.clear();view.notes.clear();view.signatureVerified=false;view.manifestCompatible=false;view.httpCode=0;view.tlsError=0;view.redirects=0;view.checkedAt=0;attempted=false;}if(!view.busy)view.status=v.manifestUrl.empty()?"Indirizzo del repository da configurare":"Pronto per verificare gli aggiornamenti";xSemaphoreGive(mutex);}
-UpdateView UpdateService::snapshot(){xSemaphoreTake(mutex,portMAX_DELAY);auto v=view;v.maintenance=dark.load();xSemaphoreGive(mutex);return v;}
+void UpdateService::configure(const DeviceOptions &v){xSemaphoreTake(mutex,portMAX_DELAY);bool changed=options.manifestUrl!=v.manifestUrl;options=v;++generation;if(changed){release={};view.available=false;view.progress=0;view.version.clear();view.notes.clear();view.signatureVerified=false;view.manifestCompatible=false;view.httpCode=0;view.tlsError=0;view.redirects=0;view.checkedAt=0;attempted=false;}if(!view.busy)view.status=v.manifestUrl.empty()?"Indirizzo del repository da configurare":"Pronto per verificare gli aggiornamenti";xSemaphoreGive(mutex);}
+UpdateView UpdateService::snapshot(){xSemaphoreTake(mutex,portMAX_DELAY);auto v=view;v.maintenance=dark.load();v.bootVerified=bootReady.load();xSemaphoreGive(mutex);return v;}
 void UpdateService::status(const std::string &s,bool busy){xSemaphoreTake(mutex,portMAX_DELAY);view.status=s;view.busy=busy;xSemaphoreGive(mutex);}
 void UpdateService::tick(bool safe,bool quiet){safeNow.store(safe);
     auto now=millis();if(quiet&&!wasQuiet)quietAt=now;wasQuiet=quiet;
@@ -58,13 +61,13 @@ void UpdateService::tick(bool safe,bool quiet){safeNow.store(safe);
     if(!current.busy&&(manual||due||doInstall)){
         if(cfg.manifestUrl.empty()){if(manual||install)status("Configura prima l’indirizzo HTTPS del repository");}
         else if(WiFi.status()!=WL_CONNECTED){if(manual||install)status("Wi-Fi non collegato");}
-        else if(doInstall&&(!safe||!bootReady.load())){if(install)status("Attendi dati validi e la verifica di avvio del monitor");}
+        else if(doInstall&&(!safe||!bootReady.load())){if(install)status("Attendi fine avvio, letture valide e nessun allarme o boiler in attesa");}
         else {scheduledInstall.store(doInstall);status(doInstall?"Preparazione aggiornamento…":"Verifica aggiornamenti…",true);
             if(cloud->schedule(entry,this)){attempted=true;lastCheck=now;if(doInstall){wasQuiet=false;lastInstall=now;installAttempted=true;}}
             else {attempted=true;lastCheck=now;retry.store(60000);status("Connessione occupata: riprova tra poco");}
         }
     }
-    if(pendingBoot){auto beat=casa_lvgl_heartbeat();if(uint32_t(now-bootAt)>10000&&(!beat||uint32_t(now-beat)>5000))esp_ota_mark_app_invalid_rollback_and_reboot();
+    if(pendingBoot){auto beat=casa_lvgl_heartbeat();now=millis();if(uint32_t(now-bootAt)>10000&&(!beat||uint32_t(now-beat)>5000))esp_ota_mark_app_invalid_rollback_and_reboot();
         if(uint32_t(now-bootAt)>=60000&&beat&&uint32_t(now-beat)<2000){if(esp_ota_mark_app_valid_cancel_rollback()==ESP_OK){pendingBoot=false;bootReady.store(true);disableLoopWDT();pendingCode(0);Serial.println("OTA: avvio validato");}}
     }
 }
@@ -75,33 +78,102 @@ bool UpdateService::fetch(const std::string &url,std::string &body){NetworkClien
     http.end();client.stop();xSemaphoreTake(mutex,portMAX_DELAY);view.httpCode=code;view.tlsError=tls;view.redirects=redirects;xSemaphoreGive(mutex);return ok;
 }
 bool UpdateService::apply(const ReleaseInfo &v){
-    if(!safeNow.load()||!bootReady.load()){status("Installazione sospesa: attendi dati validi e consumi sotto soglia");return false;}
-    status("Installazione: lo schermo si spegne, poi il monitor si riavvia",true);vTaskDelay(pdMS_TO_TICKS(1200));
-    dark.store(true);vTaskDelay(pdMS_TO_TICKS(150));
-    NetworkClientSecure client;setupTls(client);HTTPClient http;esp_ota_handle_t handle=0;bool started=false,ok=false;
-    const esp_partition_t *slot=esp_ota_get_next_update_partition(nullptr);
-    if(slot&&v.size<=slot->size&&open(http,client,v.url)&&(http.getSize()==-1||size_t(http.getSize())==v.size)&&safeNow.load()){
-        if(esp_ota_begin(slot,v.size,&handle)==ESP_OK){started=true;
-            class Writer:public Stream {public:esp_ota_handle_t handle;size_t size=0,expected;uint32_t at=millis();std::atomic<bool> &safe;mbedtls_sha256_context hash;UpdateService &owner;
-                Writer(esp_ota_handle_t h,size_t n,std::atomic<bool> &s,UpdateService &o):handle(h),expected(n),safe(s),owner(o){mbedtls_sha256_init(&hash);mbedtls_sha256_starts(&hash,0);}
-                ~Writer(){mbedtls_sha256_free(&hash);}size_t write(uint8_t b)override{return write(&b,1);}
-                size_t write(const uint8_t *p,size_t n)override{if(!safe.load()||size+n>expected||uint32_t(millis()-at)>180000)return 0;if(esp_ota_write(handle,p,n)!=ESP_OK||mbedtls_sha256_update(&hash,p,n))return 0;size+=n;xSemaphoreTake(owner.mutex,portMAX_DELAY);owner.view.progress=unsigned(size*100/expected);xSemaphoreGive(owner.mutex);return n;}
-                int available()override{return 0;}int read()override{return -1;}int peek()override{return -1;}void flush()override{}
-            } writer(handle,v.size,safeNow,*this);
-            int bytes=http.writeToStream(&writer);unsigned char digest[32];mbedtls_sha256_finish(&writer.hash,digest);const char *hex="0123456789abcdef";std::string actual;for(auto b:digest){actual+=hex[b>>4];actual+=hex[b&15];}
-            ok=bytes>0&&writer.size==v.size&&actual==v.sha256&&safeNow.load();
-            if(ok){ok=esp_ota_end(handle)==ESP_OK;started=false;}
+    auto fail=[&](const std::string &reason){
+        dark.store(false);
+        status(reason+" · versione attuale conservata");
+        return false;
+    };
+    const char *unsafe="Installazione sospesa · controlla consumi, dati e boiler";
+    if(!safeNow.load()||!bootReady.load())return fail(unsafe);
+    const auto *slot=esp_ota_get_next_update_partition(nullptr);
+    if(!slot||!v.size||v.size>slot->size)return fail("Spazio OTA insufficiente");
+
+    // Stage the signed release in external RAM before erasing a single sector.
+    // No flash operations compete with TLS or the download's receive window.
+    using Buffer=std::unique_ptr<uint8_t,decltype(&heap_caps_free)>;
+    Buffer image(static_cast<uint8_t *>(heap_caps_malloc(v.size,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT)),heap_caps_free);
+    if(!image)return fail("Memoria esterna insufficiente");
+    status("Connessione al server del firmware…",true);
+    int code=0,tls=0;
+    unsigned redirects=0;
+    auto record=[&](unsigned percent){
+        xSemaphoreTake(mutex,portMAX_DELAY);
+        view.httpCode=code;view.tlsError=tls;view.redirects=redirects;view.progress=percent;
+        xSemaphoreGive(mutex);
+    };
+    record(0);
+    {
+        NetworkClientSecure client;setupTls(client);HTTPClient http;
+        const bool opened=open(http,client,v.url,&code,&tls,&redirects);
+        record(0);
+        if(!opened){
+            http.end();client.stop();
+            return fail(tls?"Connessione TLS fallita ("+std::to_string(tls)+")":"Download non disponibile (HTTP "+std::to_string(code)+")");
         }
+        // GitHub release assets use Content-Length. Require an exact size so
+        // raw chunk framing can never be mistaken for firmware bytes.
+        if(http.getSize()!=int(v.size)){
+            http.end();client.stop();return fail("Dimensione del download assente o errata");
+        }
+        status("Scarico "+v.version+" · 0%",true);
+        unsigned previous=0;
+        const auto result=downloadImage(client,image.get(),v.size,[]{return millis();},
+            [&]{return safeNow.load();},[&](size_t n){
+                const unsigned percent=unsigned(n*100/v.size);
+                if(percent==previous)return;
+                previous=percent;record(percent);
+                status("Scarico "+v.version+" · "+std::to_string(percent)+"%",true);
+            },[]{vTaskDelay(pdMS_TO_TICKS(5));});
+        http.end();client.stop();
+        if(result==TransferResult::Unsafe)return fail(unsafe);
+        if(result==TransferResult::TimedOut)return fail("Tempo di download scaduto");
+        if(result!=TransferResult::Complete)return fail("Download interrotto al "+std::to_string(previous)+"%");
     }
-    http.end();client.stop();if(started)esp_ota_abort(handle);
-    if(ok&&safeNow.load()&&pendingCode(v.code)&&safeNow.load()&&esp_ota_set_boot_partition(slot)==ESP_OK){status("Aggiornamento verificato. Riavvio…",true);vTaskDelay(pdMS_TO_TICKS(200));ESP.restart();}
-    pendingCode(0);dark.store(false);status("Aggiornamento non installato: firmware attuale conservato");return false;
+    status("Verifica del firmware…",true);
+    unsigned char digest[32];
+    if(mbedtls_sha256(image.get(),v.size,digest,0)!=0)return fail("Verifica SHA-256 non riuscita");
+    const char *hex="0123456789abcdef";
+    std::string actual;actual.reserve(64);
+    for(auto b:digest){actual+=hex[b>>4];actual+=hex[b&15];}
+    if(actual!=v.sha256)return fail("Firmware non integro");
+    if(!safeNow.load())return fail(unsafe);
+
+    status("Firmware verificato. Schermo spento durante la scrittura, poi riavvio…",true);
+    vTaskDelay(pdMS_TO_TICKS(1400));
+    dark.store(true);vTaskDelay(pdMS_TO_TICKS(150));
+    if(!safeNow.load())return fail(unsafe);
+    // Keep the flash driver's source in internal RAM while cache is disabled.
+    constexpr size_t block=4096;
+    Buffer page(static_cast<uint8_t *>(heap_caps_malloc(block,MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT)),heap_caps_free);
+    if(!page)return fail("Memoria interna insufficiente per installare");
+    esp_ota_handle_t handle;
+    auto err=esp_ota_begin(slot,OTA_WITH_SEQUENTIAL_WRITES,&handle);
+    if(err!=ESP_OK)return fail(std::string("Preparazione flash fallita · ")+esp_err_to_name(err));
+    for(size_t offset=0;offset<v.size;offset+=block){
+        if(!safeNow.load()){esp_ota_abort(handle);return fail(unsafe);}
+        const size_t n=std::min(block,v.size-offset);
+        memcpy(page.get(),image.get()+offset,n);
+        err=esp_ota_write(handle,page.get(),n);
+        if(err!=ESP_OK){esp_ota_abort(handle);return fail(std::string("Scrittura fallita · ")+esp_err_to_name(err));}
+        if(offset%(16*block)==0)vTaskDelay(1);
+    }
+    image.reset();page.reset();
+    err=esp_ota_end(handle);
+    if(err!=ESP_OK)return fail(std::string("Controllo flash fallito · ")+esp_err_to_name(err));
+    if(!safeNow.load())return fail(unsafe);
+    if(!pendingCode(v.code))return fail("Salvataggio versione non riuscito");
+    if(!safeNow.load()){pendingCode(0);return fail(unsafe);}
+    err=esp_ota_set_boot_partition(slot);
+    if(err!=ESP_OK){pendingCode(0);return fail(std::string("Avvio non impostato · ")+esp_err_to_name(err));}
+    status("Aggiornamento verificato. Riavvio…",true);
+    vTaskDelay(pdMS_TO_TICKS(200));ESP.restart();
+    return true;
 }
 void UpdateService::task(){
     DeviceOptions cfg;uint32_t gen;ReleaseInfo candidate;
     xSemaphoreTake(mutex,portMAX_DELAY);cfg=options;gen=generation;candidate=release;xSemaphoreGive(mutex);
     bool success=false,install=scheduledInstall.load();
-    if(!install){xSemaphoreTake(mutex,portMAX_DELAY);release={};view.available=false;view.version.clear();view.notes.clear();view.signatureVerified=false;view.manifestCompatible=false;view.httpCode=0;view.tlsError=0;view.redirects=0;++view.checks;view.checkedAt=millis();xSemaphoreGive(mutex);}
+    if(!install){xSemaphoreTake(mutex,portMAX_DELAY);release={};view.available=false;view.progress=0;view.version.clear();view.notes.clear();view.signatureVerified=false;view.manifestCompatible=false;view.httpCode=0;view.tlsError=0;view.redirects=0;++view.checks;view.checkedAt=millis();xSemaphoreGive(mutex);}
     configTime(0,0,"pool.ntp.org","time.cloudflare.com");auto waitAt=millis();
     while(time(nullptr)<1735689600&&uint32_t(millis()-waitAt)<10000)vTaskDelay(pdMS_TO_TICKS(100));
     if(time(nullptr)<1735689600)status("Ora non sincronizzata: riprova con Internet disponibile");

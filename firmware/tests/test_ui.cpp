@@ -127,16 +127,27 @@ int main(int argc,char **argv) {
     std::cout<<"PASS LVGL: first boot, scan selection, touch keyboard, retained password, settings, static IP, rollback, outage recovery\n";
 
     ui.showHome();
+    io.connected=true;model.state=Connection::Online;model.attempted=homeConfig();ui.update(model);
     EnergyModel energy;energy.simulate(0,1000);
+    energy.config.mappingConfirmed=true;
     std::vector<MeterSource> catalog(energy.config.sources.begin(),energy.config.sources.begin()+4);
     for(auto &source:catalog)source.name="Shelly EM";
     ui.energy.update(energy,true,0,true,catalog);layout();
     for(auto *tile:ui.energy.tiles)fitsScreen(tile);
-    fitsScreen(ui.energy.demoButton);fitsScreen(ui.energy.muteButton);fitsScreen(ui.energy.testButton);
+    fitsScreen(ui.energy.demoButton);fitsScreen(ui.energy.muteButton);CHECK(!findText(lv_scr_act(),"Prova suono"));
+    CHECK(lv_obj_has_state(ui.energy.muteButton,LV_STATE_DISABLED));
+    CHECK(lv_obj_get_y(ui.energy.muteButton)<lv_obj_get_y(ui.energy.tiles[0]));
+    for(auto *tile:ui.energy.tiles)CHECK(lv_obj_get_height(tile)==150);
     render(out+"/energy-normal.ppm");
     flushCount=0;
     for(int repeat=0;repeat<3;++repeat){ui.energy.update(energy,true,0,true,catalog);layout();lv_refr_now(nullptr);}
     CHECK(flushCount==0); // Identical readings must not redraw a full RGB frame.
+    ui.energy.update(energy,false,0,true,catalog);layout();lv_refr_now(nullptr);
+    auto localEnergy=energy;
+    localEnergy.transport="Rete locale collegata";
+    for(auto &r:localEnergy.readings)r.local=true;
+    ui.energy.update(localEnergy,false,0,true,catalog);
+    render(out+"/energy-home.ppm");
     ui.energy.update(energy,false,0,true,catalog);layout();lv_refr_now(nullptr);
     flushCount=0;ui.energy.update(energy,false,0,true,catalog);layout();lv_refr_now(nullptr);
     CHECK(flushCount==0); // Also outside simulation, with its button hidden.
@@ -146,6 +157,16 @@ int main(int argc,char **argv) {
     BoilerHolds holds{{{true,1000},{true,61000}}};
     ui.energy.updateBoilers(holds,61000);
     render(out+"/energy-boiler-countdown.ppm");
+    for(auto *tile:ui.energy.tiles){
+        fitsScreen(tile);
+        CHECK(lv_obj_get_height(tile)==138);
+        lv_area_t prev{};lv_obj_get_coords(tile,&prev);
+        for(int j=0;j<3;j++){
+            lv_area_t bounds;lv_obj_get_coords(lv_obj_get_child(tile,j),&bounds);
+            if(j)CHECK(prev.y2<bounds.y1);
+            prev=bounds;
+        }
+    }
     auto *carlo=findText(lv_scr_act(),"Boiler Carlo · Zona 1");auto *gloria=findText(lv_scr_act(),"Boiler Gloria · Zona 2");
     auto *carloTimer=findText(lv_scr_act(),"Staccato · verifica tra 29 min");
     auto *gloriaTimer=findText(lv_scr_act(),"Staccato · verifica tra 30 min");
@@ -208,11 +229,19 @@ int main(int argc,char **argv) {
     CHECK(findText(detailRoot,"Connessione assente"));render(out+"/energy-detail-offline.ppm");
     ui.energy.closeOverlay();CHECK(ui.energy.detailInfoButton==nullptr);
     energy.simulate(2,4000);ui.energy.update(energy,true,2,true,catalog);CHECK(energy.alarm);
+    CHECK(!lv_obj_has_state(ui.energy.muteButton,LV_STATE_DISABLED));
+    CHECK(lv_obj_get_style_bg_color(ui.energy.muteButton,0).full==lv_color_hex(0xc4243b).full);
     render(out+"/energy-alarm.ppm");
+    localEnergy=energy;
+    localEnergy.transport="Rete locale collegata";
+    for(auto &r:localEnergy.readings)r.local=true;
+    ui.energy.update(localEnergy,false,0,true,catalog);
+    render(out+"/energy-alarm-home.ppm");
     click(ui.energy.muteButton);CHECK(ui.energy.takeRequest().action==EnergyAction::Mute);
     energy.mute(4000);energy.simulate(3,7000);ui.energy.update(energy,true,3,true,catalog);
     CHECK(energy.alarm);CHECK(!energy.complete);CHECK(energy.mutedSeconds>0);render(out+"/energy-offline-alarm.ppm");
-    click(ui.energy.testButton);CHECK(ui.energy.takeRequest().action==EnergyAction::TestAudio);
+    CHECK(lv_obj_has_state(ui.energy.muteButton,LV_STATE_DISABLED));
+    CHECK(findText(ui.energy.muteButton,std::to_string(energy.mutedSeconds)+" s"));
     click(ui.energy.demoButton);CHECK(ui.energy.takeRequest().action==EnergyAction::ToggleDemo);
     ui.showSettings();click(ui.energy.settingsButton);layout();render(out+"/energy-settings.ppm");
     auto *monitorTabs=findWidget(lv_scr_act(),lv_tabview_class);

@@ -1,4 +1,5 @@
 #include "device_model.h"
+#include "ota_transfer.h"
 #include "crypto_util.h"
 #include "usb_update_model.h"
 #include <cJSON.h>
@@ -12,6 +13,35 @@ using namespace casa;
 static std::string read(const std::string &path){std::ifstream f(path);return std::string(std::istreambuf_iterator<char>(f),{});}
 int main(int argc,char **argv){CHECK(argc==2);std::string dir=argv[1];
     std::vector<std::pair<const char *,std::function<void()>>> cases={
+        {"OTA survives fragmented TLS records and a millis wrap",[]{
+            struct Client {
+                int remaining=16385,calls=0;
+                int available(){return ++calls%2?0:remaining;}
+                bool connected(){return true;}
+                int read(uint8_t *p,size_t n){
+                    CHECK(n<=4096);if(calls==2)return -1;
+                    const int bytes=std::min(int(n),1536);
+                    std::fill_n(p,bytes,42);remaining-=bytes;return bytes;
+                }
+            } client;
+            std::vector<uint8_t> image(16385);uint32_t t=0xfffffffeu;size_t progress=0;
+            CHECK(downloadImage(client,image.data(),image.size(),[&]{return t;},[]{return true;},
+                [&](size_t n){CHECK(n>progress);progress=n;},[&]{t+=10;})==TransferResult::Complete);
+            CHECK(progress==image.size()&&std::all_of(image.begin(),image.end(),[](auto n){return n==42;}));
+        }},
+        {"OTA stops on disconnect, inactivity or overload",[]{
+            struct Client {
+                bool online=true;
+                int available(){return 0;}
+                bool connected(){return online;}
+                int read(uint8_t *,size_t){return -1;}
+            } client;
+            uint8_t b=0;uint32_t t=0;bool safe=true;
+            auto run=[&]{return downloadImage(client,&b,1,[&]{return t;},[&]{return safe;},[](size_t){CHECK(false);},[&]{t+=100;});};
+            CHECK(run()==TransferResult::TimedOut&&t==15000);
+            client.online=false;CHECK(run()==TransferResult::Interrupted);
+            safe=false;CHECK(run()==TransferResult::Unsafe);
+        }},
         {"USB update URL requires explicit configuration command and HTTPS",[]{auto *r=cJSON_Parse(R"({"casa_updates_configure":1,"manifest_url":"https://github.com/carlomicheluzzi/casa-monitor/releases/latest/download/manifest.json"})");auto command=parseUpdateUsb(r);cJSON_Delete(r);CHECK(command.action==UpdateUsbAction::Configure);CHECK(command.manifestUrl.find("github.com")!=std::string::npos);for(auto value:{R"({"casa_updates_configure":1,"manifest_url":"http://example.org/x"})",R"({"casa_updates_configure":true,"manifest_url":"https://example.org/x"})",R"({"casa_updates_configure":1})",R"({"casa_updates_configure":1,"manifest_url":"https://secret@example.org/x"})"}){r=cJSON_Parse(value);CHECK(parseUpdateUsb(r).action==UpdateUsbAction::Invalid);cJSON_Delete(r);}}},
         {"USB check does not configure credentials and ambiguous commands fail",[]{auto *r=cJSON_Parse(R"({"casa_updates_check":1})");CHECK(parseUpdateUsb(r).action==UpdateUsbAction::Check);cJSON_Delete(r);r=cJSON_Parse(R"({"casa_updates_configure":1,"casa_updates_check":1,"manifest_url":"https://example.org/x"})");CHECK(parseUpdateUsb(r).action==UpdateUsbAction::Invalid);cJSON_Delete(r);r=cJSON_Parse(R"({"casa_status":1})");CHECK(parseUpdateUsb(r).action==UpdateUsbAction::None);cJSON_Delete(r);}},
         {"options round trip retains secrets privately",[]{DeviceOptions a,b;a.devices.push_back({"aabbccddeeff","192.168.1.80","admin","secret",4});CHECK(parseOptions(encodeOptions(a).c_str(),b));CHECK(b.devices[0].password=="secret");CHECK(b.screenTimeout==120);CHECK(!b.autoInstall);}},

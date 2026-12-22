@@ -298,6 +298,8 @@ void CloudService::serialInput() {
                 cJSON_AddStringToObject(u,"manifest_url",deviceOptions->manifestUrl.c_str());
                 cJSON_AddBoolToObject(u,"daily_check",deviceOptions->dailyCheck);
                 cJSON_AddBoolToObject(u,"auto_install",deviceOptions->autoInstall);
+                cJSON_AddBoolToObject(u,"boot_verified",update.bootVerified);
+                cJSON_AddNumberToObject(u,"download_percent",update.progress);
                 cJSON_AddBoolToObject(u,"busy",update.busy);cJSON_AddBoolToObject(u,"available",update.available);
                 cJSON_AddBoolToObject(u,"signature_verified",update.signatureVerified);
                 cJSON_AddBoolToObject(u,"manifest_compatible",update.manifestCompatible);

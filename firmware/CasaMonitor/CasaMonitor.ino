@@ -104,7 +104,6 @@ void loop() {
     local.pauseBoilers(demo||updates.maintenance()||connection.state!=casa::Connection::Online);
     if(energyCommand.action==casa::EnergyAction::Scenario) {scenario=energyCommand.scenario;lastDemo=0;}
     if(energyCommand.action==casa::EnergyAction::Mute) (demo?simulation:cloud.live).mute(millis());
-    if(energyCommand.action==casa::EnergyAction::TestAudio) audio.test();
     bool saveFailed=false;
     if(energyCommand.action==casa::EnergyAction::SaveConfig) {
         local.pauseBoilers(true);
@@ -120,7 +119,9 @@ void loop() {
     }
     simulation.tick(millis());
     audio.setAlarm((demo?simulation:cloud.live).audible);
-    bool safe=!demo&&cloud.live.complete&&!cloud.live.alarm;
+    // A reboot clears the in-memory restore timers. Defer OTA until both
+    // boiler holds are over, even if the total has already dropped.
+    bool safe=!demo&&cloud.live.complete&&!cloud.live.alarm&&!boilerHolds[0].active&&!boilerHolds[1].active;
     updates.tick(safe,safe&&cloud.live.total<cloud.live.config.warning);
     auto updateView=updates.snapshot();
     static int previousState=-1;

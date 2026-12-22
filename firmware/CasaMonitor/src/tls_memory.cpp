@@ -14,9 +14,9 @@ bool installed=false;
 void *tlsCalloc(size_t count,size_t size) {
     if(size&&count>SIZE_MAX/size)return nullptr;
     // ESP-IDF's default uses INTERNAL|8BIT for every mbedTLS allocation.
-    // Keep small crypto objects and other tasks on that same allocation path.
-    // Only large buffers owned by the lower-priority cloud/OTA task use PSRAM.
-    if(networkTask.load()==xTaskGetCurrentTaskHandle()&&count*size>=4096) {
+    // Certificate-chain allocations also compete with the LVGL settings page.
+    // Keep tiny objects and all other tasks on their original allocation path.
+    if(networkTask.load()==xTaskGetCurrentTaskHandle()&&count*size>=128) {
         void *p=heap_caps_calloc(count,size,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);
         if(p)externalAllocations.fetch_add(1);else externalFailures.fetch_add(1);
         return p; // Preserve internal SRAM headroom even when external memory is exhausted.
