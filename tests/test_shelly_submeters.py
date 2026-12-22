@@ -9,6 +9,41 @@ from casa_control.model import Home
 
 
 class ShellySubmeterTests(unittest.IsolatedAsyncioTestCase):
+    async def test_plug_m_is_a_controllable_socket_with_confirmed_identity(self):
+        serial = 'aabbccddeeff'
+        did = f'plug-{serial}'
+        with tempfile.TemporaryDirectory() as temporary:
+            data = Path(temporary)/'casa-control'
+            data.mkdir()
+            (data/'shelly-submeters.json').write_text(json.dumps({
+                serial: {'name': 'Albero', 'room': 'soggiorno', 'host': '192.168.1.169',
+                         'model': 'Shelly Plug M Gen3'},
+            }))
+            home = Home(Path(temporary))
+            self.addCleanup(home.history.close)
+            providers = Providers(home)
+            providers.session = MagicMock()
+            identity = {'gen': 3, 'model': 'S3PL-30110EU', 'id': f'shellyplugmg3-{serial}'}
+            status = {'id': 0, 'output': False, 'apower': 0}
+            with patch('casa_control.adapters.bounded_json', AsyncMock(side_effect=[identity, status])):
+                await providers.shelly_submeters_poll()
+            plug = home.devices[did]
+            self.assertEqual((plug['kind'], plug['room']), ('socket', 'soggiorno'))
+            self.assertFalse(plug['state']['on'])
+            self.assertFalse(plug['boiler_control'])
+            active = dict(status, output=True, apower=6)
+            command = {'action': 'on', 'value': True}
+            with patch('casa_control.adapters.bounded_json',
+                       AsyncMock(side_effect=[identity, status, {'was_on': False}, active])):
+                await providers.command(plug, command)
+            providers.session.post.assert_called_once_with('http://192.168.1.169/rpc/Switch.Set',
+                allow_redirects=False, json={'id': 0, 'on': True})
+            self.assertTrue(plug['state']['on'])
+            with patch('casa_control.adapters.bounded_json', AsyncMock(return_value=dict(identity, gen=4))):
+                with self.assertRaisesRegex(ValueError, 'Identità'):
+                    await providers.command(plug, command)
+            self.assertEqual(providers.session.post.call_count, 1)
+
     async def test_boiler_reading_is_identity_checked_and_never_part_of_the_main_total(self):
         serial = 'aabbccddeeff'
         did = f'1pm-{serial}'

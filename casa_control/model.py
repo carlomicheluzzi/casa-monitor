@@ -24,6 +24,10 @@ DEFAULTS = {'limit_w': 4500, 'warning_w': 4000, 'hysteresis_w': 200,
             'panel_name': 'Casa', 'automatic_shedding': False}
 DEFAULT_STANDBY_SCHEDULE = {'start': '00:00', 'end': '06:00'}
 TTL = {'BTicino': 45, 'Sonoff': 60, 'Tado': 300, 'Shelly': 15}
+SHELLY_SWITCH_MODELS = {
+    'Shelly 1PM Gen4': ('shelly1pmg4', 'S4SW-001P16EU', 4),
+    'Shelly Plug M Gen3': ('shellyplugmg3', 'S3PL-30110EU', 3),
+}
 
 
 def read_json(path, default):
@@ -152,10 +156,16 @@ class Home:
                 continue
             if not isinstance(room, str) or room not in room_ids or not isinstance(host, str):
                 continue
+            model = spec.get('model', 'Shelly 1PM Gen4')
+            if not isinstance(model, str) or model not in SHELLY_SWITCH_MODELS:
+                continue
+            plug = model == 'Shelly Plug M Gen3'
             self.submeter_hosts[serial] = host
-            self.add(dict(id=f'1pm-{serial}', brand='Shelly', kind='submeter',
-                          name=name.strip(), room=room, serial=serial, model='Shelly 1PM Gen4',
-                          boiler_control=spec.get('boiler_control') is True and room in ('bagno-carlo', 'bagno-gloria')))
+            self.add(dict(id=f'{"plug" if plug else "1pm"}-{serial}', brand='Shelly',
+                          kind='socket' if plug else 'submeter', name=name.strip(),
+                          room=room, serial=serial, model=model,
+                          boiler_control=not plug and spec.get('boiler_control') is True
+                          and room in ('bagno-carlo', 'bagno-gloria')))
 
     def add(self, device):
         saved = self.assignments.get(device['id'], {})
