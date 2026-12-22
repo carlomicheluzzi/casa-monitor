@@ -376,6 +376,7 @@ const paths={home:'M3 10 12 3l9 7M5 9v11h5v-6h4v6h5V9',grid:'M3 3h7v7H3zM14 3h7v
  arrow:'M5 12h14m-6-6 6 6-6 6',moon:'M21 12.7A9 9 0 0 1 11.3 3a9 9 0 1 0 9.7 9.7',
  expand:'M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5',close:'m6 6 12 12M6 18 18 6',
  plug:'M7 3v5m10-5v5M5 8h14v4a7 7 0 0 1-14 0zm7 11v3',blind:'M4 3h16v18H4zm0 5h16M4 13h16M4 18h16',
+ clock:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 6v6l4 2',
  wifi:'M3 8a15 15 0 0 1 18 0M6 12a10 10 0 0 1 12 0m-9 4a5 5 0 0 1 6 0m-3 4h.01',
  info:'M12 11v6m0-10h.01M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0',
  warning:'M10.3 4.3 3 17.7A1.5 1.5 0 0 0 4.3 20h15.4a1.5 1.5 0 0 0 1.3-2.3L13.7 4.3a2 2 0 0 0-3.4 0ZM12 9v4m0 3h.01',
@@ -610,7 +611,69 @@ function boilerQuickActions(){
 }
 function homeView(){const energy=S.energy;const lights=S.devices.filter(d=>['light','dimmer'].includes(d.kind));const on=lights.filter(d=>d.available&&d.state.on).length,unknown=lights.filter(d=>!d.available).length;const ambient=S.devices.find(d=>d.kind==='sensor'&&d.room==='soggiorno'&&d.available);const rooms=S.rooms.filter(r=>!['camera-da-letto','da-associare'].includes(r.id));const extra=S.rooms.filter(r=>['camera-da-letto','da-associare'].includes(r.id));return `${header('La tua casa','Luci, clima ed energia. Tutto a portata di mano.',btn('Prima di uscire','departure','door')+btn('Scenari','scenes','grid')+btn('Impostazioni','settings','settings'),new Date().toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long'}))}<div class="quick-actions">${heatingQuickActions()}${boilerQuickActions()}</div><div class="summary-grid"><button class="summary-card energy" data-route="energy"><span class="label">Potenza di casa ${icon('energy')}</span><span class="number">${energy.total_w==null?'—':num(energy.total_w/1000,'kW',2)}</span><span class="support"><span>${energy.margin_w==null?'In attesa dei quattro circuiti':`${watt(energy.margin_w)} di margine`}</span><span>Limite ${watt(energy.limit_w)}</span></span><div class="meter-track ${energy.status}"><div class="fill" style="width:${energy.total_w==null?0:Math.max(0,Math.min(100,energy.total_w/energy.limit_w*100))}%"></div></div></button><button class="summary-card" data-action="lights"><span class="label">Luci accese ${icon('bulb')}</span><span class="number">${on}<span class="unit">/ ${lights.length}</span></span><span class="support">${unknown?`${unknown} stati da verificare`:'Tutti gli stati aggiornati'}</span>${icon('chevron','arrow')}</button><button class="summary-card" data-room="soggiorno"><span class="label">Temperatura ambiente ${icon('temp')}</span><span class="number">${num(ambient?.state.temperature_c,'°C')}</span><span class="support">Soggiorno · ${ambient?`${fmt(ambient.state.humidity_percent,0)}% umidità`:'sensore non disponibile'}</span>${icon('chevron','arrow')}</button></div><div class="section-heading"><h2>Le tue stanze <span class="count">${rooms.length} ambienti</span></h2><button class="text-button" data-route="rooms">Tutte le stanze ${icon('arrow')}</button></div><div class="rooms-grid">${rooms.map(roomCard).join('')}</div>${extra.length?`<div class="association-note"><small>${extra.map(r=>`${esc(r.name)}: ${r.device_count} dispositivi`).join(' · ')}. Completa le associazioni dalle impostazioni dei dispositivi.</small><button class="text-button" data-route="devices">Associa</button></div>`:''}`;}
 function roomsView(){return `${header('Stanze','Scegli un ambiente per gestire luci e riscaldamento.')}<div class="rooms-grid">${S.rooms.map(roomCard).join('')}</div>`;}
-function lightRow(d){const online=d.available,on=online&&d.state.on;return `<article class="device-row ${on?'is-on':''}"><span class="device-symbol">${icon(d.kind==='socket'?'plug':'bulb')}</span><div class="device-info"><h3>${esc(d.name)}</h3><p>${d.brand} · ${online?(on?'Accesa':'Spenta'):esc(age(d))}${d.kind==='dimmer'&&online&&on?` · ${d.state.brightness_percent}%`:''}</p></div><div class="device-control">${d.kind==='dimmer'?`<button class="compact-button" data-detail="${d.id}" aria-label="Regola luminosità ${esc(d.name)}" ${!online?'disabled':''}>${d.state.brightness_percent??'—'}%</button>`:''}${!online&&d.controllable?`<button class="compact-button" data-explicit-on="${d.id}" data-value="true" ${busy.has(d.id)?'disabled':''}>Accendi</button><button class="compact-button" data-explicit-on="${d.id}" data-value="false" ${busy.has(d.id)?'disabled':''}>Spegni</button>`:`<span class="toggle-wrap"><button class="toggle" role="switch" aria-checked="${!!on}" aria-label="${on?'Spegni':'Accendi'} ${esc(d.name)}" data-toggle="${d.id}" ${!d.controllable||busy.has(d.id)?'disabled':''}></button></span>`}<button class="text-button" data-info="${d.id}" aria-label="Informazioni ${esc(d.name)}">${icon('info')}</button></div></article>`;}
+function scheduleButton(d){
+  if(d.kind!=='socket'||d.model!=='Shelly Plug M Gen3')return '';
+  return `<button type="button" class="compact-button plug-clock" data-schedule="${d.id}" aria-label="Orari ${esc(d.name)}">${icon('clock')}<span>Orari</span></button>`;
+}
+function plugTime(name,label,value){
+  const [hour,minute]=value.split(':').map(Number);
+  const options=(n,active)=>Array.from({length:n},(_,i)=>`<option ${i===active?'selected':''}>${String(i).padStart(2,'0')}</option>`).join('');
+  return `<div class="plug-time"><strong>${label}</strong>
+    <div><select aria-label="${label}, ore" name="${name}Hour">${options(24,hour)}</select>
+    <span>:</span><select aria-label="${label}, minuti" name="${name}Minute">${options(60,minute)}</select></div></div>`;
+}
+function plugHint(f){
+  const {startHour,startMinute,endHour,endMinute,enabled}=f.elements;
+  const start=startHour.value+':'+startMinute.value,end=endHour.value+':'+endMinute.value;
+  const valid=start!==end;
+  f.querySelector('[type=submit]').disabled=!valid;
+  f.querySelector('.plug-hint').textContent=!valid?'Scegli due orari diversi.':
+    !enabled.checked?'Orari sospesi. Il comando manuale resta disponibile.':
+    `Ogni giorno dalle ${start} alle ${end}${end<start?' del giorno successivo':''}.`;
+  return {start,end,enabled:enabled.checked,rev:Number(f.dataset.rev)};
+}
+async function openPlugSchedule(id){
+  const plug=S.devices.find(d=>d.id===id);
+  if(!plug)return;
+  modal(plug.name,'Programmazione sulla presa Shelly','<div id="plug-editor" role="status">Lettura degli orari…</div>');
+  const editor=$('#plug-editor');
+  try{
+    const response=await fetch('/api/devices/'+id+'/schedule');
+    const data=await response.json();
+    if(!response.ok)throw Error(data.error);
+    if(!editor.isConnected||!$('#dialog').open)return;
+    editor.innerHTML=`<form data-form="plug-schedule" data-id="${id}" data-rev="${data.rev}">
+      <label class="plug-enabled"><input type="checkbox" name="enabled" ${data.enabled?'checked':''}>Programmazione attiva</label>
+      ${data.mixed?'<p class="amber">Una sola regola è attiva. Salva per attivare o sospendere entrambe.</p>':''}
+      <div class="plug-times">${plugTime('start','Accensione',data.start)}${plugTime('end','Spegnimento',data.end)}</div>
+      <p class="plug-hint"></p><small>Ora italiana. Il salvataggio non cambia lo stato attuale delle luci.</small>
+      <p class="plug-error" role="alert"></p>
+      <div class="form-actions"><button type="button" class="btn" data-action="close-dialog">Annulla</button>
+        <button type="submit" class="btn primary">Salva orari</button></div>
+    </form>`;
+    plugHint(editor.querySelector('form'));
+  }catch(err){
+    editor.innerHTML=`<p class="plug-error">${esc(err.message||'Presa non raggiungibile.')}</p><button class="btn" data-schedule="${id}">Rileggi orari</button>`;
+  }
+}
+async function savePlugSchedule(f){
+  const data=plugHint(f);
+  if(data.start===data.end)return;
+  const id=f.dataset.id;
+  for(const field of f.elements)field.disabled=true;
+  f.querySelector('.plug-error').textContent='Salvataggio sulla presa…';
+  try{
+    const result=await api('devices/'+id+'/schedule',data);
+    if(f.isConnected&&$('#dialog').open)$('#dialog').close();
+    const name=S.devices.find(d=>d.id===id)?.name||'Presa';
+    toast(name+' · '+(result.enabled?`Orari salvati ${result.start} – ${result.end}`:'Programmazione sospesa'));
+  }catch(err){
+    f.querySelector('.plug-error').textContent=err.message;
+    f.querySelector('.form-actions').innerHTML=`<button type="button" class="btn" data-action="close-dialog">Chiudi</button>
+      <button type="button" class="btn primary" data-schedule="${id}">Rileggi orari</button>`;
+  }
+}
+function lightRow(d){const online=d.available,on=online&&d.state.on;return `<article class="device-row ${on?'is-on':''}"><span class="device-symbol">${icon(d.kind==='socket'?'plug':'bulb')}</span><div class="device-info"><h3>${esc(d.name)}</h3><p>${d.brand} · ${online?(on?'Accesa':'Spenta'):esc(age(d))}${d.kind==='dimmer'&&online&&on?` · ${d.state.brightness_percent}%`:''}</p></div><div class="device-control">${scheduleButton(d)}${d.kind==='dimmer'?`<button class="compact-button" data-detail="${d.id}" aria-label="Regola luminosità ${esc(d.name)}" ${!online?'disabled':''}>${d.state.brightness_percent??'—'}%</button>`:''}${!online&&d.controllable?`<button class="compact-button" data-explicit-on="${d.id}" data-value="true" ${busy.has(d.id)?'disabled':''}>Accendi</button><button class="compact-button" data-explicit-on="${d.id}" data-value="false" ${busy.has(d.id)?'disabled':''}>Spegni</button>`:`<span class="toggle-wrap"><button class="toggle" role="switch" aria-checked="${!!on}" aria-label="${on?'Spegni':'Accendi'} ${esc(d.name)}" data-toggle="${d.id}" ${!d.controllable||busy.has(d.id)?'disabled':''}></button></span>`}<button class="text-button" data-info="${d.id}" aria-label="Informazioni ${esc(d.name)}">${icon('info')}</button></div></article>`;}
 function climateCard(d){
   const state=d.available?d.state:{};
   const serial=esc(d.serial.slice(-4));
@@ -785,7 +848,7 @@ function wake(){if(!sleeping)return;$('#standby').hidden=true;sleeping=false;las
 function sound(){if(!audioContext)return;try{for(let i=0;i<2;i++){const osc=audioContext.createOscillator(),gain=audioContext.createGain(),t=audioContext.currentTime+i*.22;osc.connect(gain);gain.connect(audioContext.destination);osc.frequency.value=1100;gain.gain.setValueAtTime(.12,t);gain.gain.exponentialRampToValueAtTime(.001,t+.15);osc.start(t);osc.stop(t+.16);}}catch{}}
 function unlockAudio(){try{if(!audioContext)audioContext=new(window.AudioContext||window.webkitAudioContext)();if(audioContext.state==='suspended')audioContext.resume();}catch{}}
 document.addEventListener('pointerdown',()=>{lastInteraction=Date.now();unlockAudio();},{passive:true});document.addEventListener('keydown',()=>{lastInteraction=Date.now();if(sleeping)wake();});$('#standby').addEventListener('click',e=>{e.stopPropagation();if(e.target.closest('a'))return;e.preventDefault();wake();});
-document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||b.disabled||b.closest('#standby'))return;if(b.dataset.heating)return heatingAction(b);if(b.dataset.roomTab){roomTab=b.dataset.roomTab;render(true);return;}if(b.dataset.room)return navigate('room',b.dataset.room);if(b.dataset.route)return navigate(b.dataset.route);if(b.dataset.filter){deviceFilter=b.dataset.filter;render(true);return;}if(b.dataset.settingsTab){settingsTab=b.dataset.settingsTab;render(true);return;}if(b.dataset.shutter){const d=S.devices.find(d=>d.id===b.dataset.shutter);return send(d.id,'shutter',!d.available||d.state.active_direction===b.dataset.value?'stop':b.dataset.value);}if(b.dataset.info)return deviceInfo(b.dataset.info);if(b.dataset.detail)return detail(b.dataset.detail);if(b.dataset.explicitOn){b.disabled=true;return send(b.dataset.explicitOn,'on',b.dataset.value==='true');}if(b.dataset.toggle){const d=S.devices.find(d=>d.id===b.dataset.toggle);b.disabled=true;return send(d.id,'on',!d.state.on);}if(b.dataset.step){const el=$('#dialog input[name=target]'),value=Math.min(30,Math.max(5,Number(el.value)+Number(b.dataset.step)));el.value=value;$('.target-value').textContent=fmt(value)+'°';return;}if(b.dataset.mode){b.disabled=true;const ok=await send(b.dataset.mode,'mode',b.dataset.value);if(ok)$('#dialog').close();else b.disabled=false;return;}if(b.dataset.settingToggle){const key=b.dataset.settingToggle,next=b.getAttribute('aria-checked')!=='true';b.setAttribute('aria-checked',String(next));const form=b.closest('form');form.querySelector(`input[name="${key}"]`).value=String(next);form.dataset.dirty='true';return;}const action=b.dataset.action;if(!action)return;
+document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||b.disabled||b.closest('#standby'))return;if(b.dataset.schedule)return openPlugSchedule(b.dataset.schedule);if(b.dataset.heating)return heatingAction(b);if(b.dataset.roomTab){roomTab=b.dataset.roomTab;render(true);return;}if(b.dataset.room)return navigate('room',b.dataset.room);if(b.dataset.route)return navigate(b.dataset.route);if(b.dataset.filter){deviceFilter=b.dataset.filter;render(true);return;}if(b.dataset.settingsTab){settingsTab=b.dataset.settingsTab;render(true);return;}if(b.dataset.shutter){const d=S.devices.find(d=>d.id===b.dataset.shutter);return send(d.id,'shutter',!d.available||d.state.active_direction===b.dataset.value?'stop':b.dataset.value);}if(b.dataset.info)return deviceInfo(b.dataset.info);if(b.dataset.detail)return detail(b.dataset.detail);if(b.dataset.explicitOn){b.disabled=true;return send(b.dataset.explicitOn,'on',b.dataset.value==='true');}if(b.dataset.toggle){const d=S.devices.find(d=>d.id===b.dataset.toggle);b.disabled=true;return send(d.id,'on',!d.state.on);}if(b.dataset.step){const el=$('#dialog input[name=target]'),value=Math.min(30,Math.max(5,Number(el.value)+Number(b.dataset.step)));el.value=value;$('.target-value').textContent=fmt(value)+'°';return;}if(b.dataset.mode){b.disabled=true;const ok=await send(b.dataset.mode,'mode',b.dataset.value);if(ok)$('#dialog').close();else b.disabled=false;return;}if(b.dataset.settingToggle){const key=b.dataset.settingToggle,next=b.getAttribute('aria-checked')!=='true';b.setAttribute('aria-checked',String(next));const form=b.closest('form');form.querySelector(`input[name="${key}"]`).value=String(next);form.dataset.dirty='true';return;}const action=b.dataset.action;if(!action)return;
 if(['comfort','comfort-step','comfort-reset'].includes(action))return comfortAction(action,b);
 if(b.dataset.departureGroup)return openDepartureDetails(b.dataset.departureGroup);
 if(action==='departure-results')return openDepartureDetails();
@@ -797,8 +860,8 @@ if(action==='energy-alert')return openEnergyAlert();
 if(action==='energy-alert-open-page'){$('#dialog').close();energyMode='live';return navigate('energy');}
 if(action==='close-dialog')return $('#dialog').close();if(action==='sleep')return sleep();if(action==='fullscreen'){try{document.fullscreenElement?await document.exitFullscreen():await document.documentElement.requestFullscreen();}catch{toast('Schermo intero non disponibile in questa finestra.');}return;}if(action==='lights'){deviceFilter='Luci accese';return navigate('devices');}if(action==='energy-settings'){settingsTab='energy';return navigate('settings');}if(action==='sound'){unlockAudio();sound();return toast('Due segnali brevi. Verifica anche il volume e gli altoparlanti del display.');}if(action==='network-open'||action==='update-check'){b.disabled=true;try{const r=await api(action==='network-open'?'network/open':'updates/check',{});if(action==='update-check'){updateMessage=r.message;$('#update-result').textContent=r.message;}else toast(r.message);}catch(e){toast(e.message);}b.disabled=false;}});
 document.addEventListener('input',e=>{const form=e.target.closest('form');if(form&&$('#main').contains(form))form.dataset.dirty='true';if(e.target.id==='brightness')$('#brightness-value').textContent=e.target.value+'%';});
-document.addEventListener('change',async e=>{const form=e.target.closest('form');if(form&&$('#main').contains(form))form.dataset.dirty='true';const rid=e.target.dataset.roomZone;if(rid){try{await api(`rooms/${rid}`,{zone:e.target.value?Number(e.target.value):null});toast('Zona della stanza salvata.');await poll();}catch(err){toast(err.message);}}});
-document.addEventListener('submit',async e=>{const f=e.target;if(!f.dataset.form)return;e.preventDefault();const button=f.querySelector('button[type=submit]');button.disabled=true;const data=Object.fromEntries(new FormData(f));try{
+document.addEventListener('change',async e=>{const form=e.target.closest('form');if(form&&$('#main').contains(form))form.dataset.dirty='true';if(form?.dataset.form==='plug-schedule')return plugHint(form);const rid=e.target.dataset.roomZone;if(rid){try{await api(`rooms/${rid}`,{zone:e.target.value?Number(e.target.value):null});toast('Zona della stanza salvata.');await poll();}catch(err){toast(err.message);}}});
+document.addEventListener('submit',async e=>{const f=e.target;if(!f.dataset.form)return;e.preventDefault();if(f.dataset.form==='plug-schedule')return savePlugSchedule(f);const button=f.querySelector('button[type=submit]');button.disabled=true;const data=Object.fromEntries(new FormData(f));try{
 if(f.dataset.form==='comfort'){
   try{
     await api('rooms/'+f.dataset.id,{comfort:comfortValues(f)});

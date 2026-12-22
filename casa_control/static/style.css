@@ -496,3 +496,22 @@ body[data-view=energy] .history-summary .number{font-size:30px;margin:5px 0}
   .comfort-gauge svg{max-height:160px}
   .comfort-gauge b{display:inline-block;margin-right:12px}
 }
+
+/* Programmazione giornaliera delle prese Shelly */
+.plug-clock{display:flex;align-items:center;justify-content:center;gap:7px;color:var(--blue)}
+.plug-clock svg.icon{width:20px;height:20px}
+.plug-enabled{display:flex;align-items:center;gap:12px;min-height:48px;font-weight:550;cursor:pointer}
+.plug-enabled input{width:25px;height:25px;accent-color:var(--blue);margin:0}
+.plug-times{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:14px 0 20px}
+.plug-time{padding:16px;background:var(--raised);border:1px solid var(--line);border-radius:14px}
+.plug-time strong{font-size:15px}
+.plug-time>div{display:flex;gap:6px;align-items:center;margin-top:12px;font-size:21px}
+.plug-time select{width:100%;min-width:0;padding:10px 6px;font-size:24px;font-variant-numeric:tabular-nums;text-align:center;min-height:58px}
+.plug-hint{margin-bottom:8px;color:var(--blue);font-size:16px}
+.plug-error{margin:12px 0;color:var(--amber);line-height:1.45}
+@media(max-width:1100px){.plug-clock span{display:none}.device-row:has(.plug-clock){flex-wrap:wrap}}
+@media(max-width:490px){.plug-times{grid-template-columns:1fr}.plug-time{padding:10px}.plug-time select{min-height:48px}}
+@media(min-width:1101px) and (max-height:850px){
+  .room-lights-grid:has(.plug-clock){gap:10px 14px}
+  .room-lights-grid:has(.plug-clock) .device-row{min-height:76px;padding-block:12px}
+}

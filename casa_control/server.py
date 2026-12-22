@@ -11,10 +11,11 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from aiohttp import web
+from aiohttp import ClientError, web
 from . import VERSION
 from .model import Home, ROOT, DEFAULTS, ROOMS, validate_comfort, validate_settings, validate_standby_schedule, write_json
 from .adapters import Providers, bounded_json
+from .plug_schedule import plug_schedule
 from .morning_boilers import MorningBoilers
 from .tado_actions import TadoActions, TadoError
 from .home_connect import HomeConnectError
@@ -97,6 +98,25 @@ async def state(request):
     result['firmware'] = request.app[FIRMWARE].snapshot()
     result['appliances'] = request.app[APPLIANCES].snapshot()
     return web.json_response(result)
+
+
+async def schedule(request):
+    home = request.app[HOME]
+    device = home.devices.get(request.match_info['did'])
+    change = None
+    if request.method == 'POST':
+        change = await payload(request)
+        if not isinstance(change, dict):
+            raise ValueError('Programmazione non valida')
+        if update_json(home.data/'update-maintenance.json').get('until', 0) > time.time():
+            return web.json_response({'error': 'Manutenzione in corso. Riprova tra poco.'}, status=503)
+    request.app[INFLIGHT]['count'] += 1
+    try:
+        return web.json_response(await plug_schedule(request.app[PROVIDERS], device, change))
+    except (ClientError, OSError):
+        return web.json_response({'error': 'Presa non raggiungibile. Rileggi gli orari tra poco.'}, status=502)
+    finally:
+        request.app[INFLIGHT]['count'] -= 1
 
 
 async def command(request):
@@ -378,6 +398,7 @@ def create_app(home=None, live=True):
     app[APPLIANCES] = ApplianceMonitor(app[HOME].data)
     app[FIRMWARE] = Firmware(app[HOME], appliances=app[APPLIANCES])
     app.add_routes([web.get('/', serve), web.get('/assets/{file}', serve), web.get('/api/state', state),
+                    web.get('/api/devices/{did}/schedule', schedule), web.post('/api/devices/{did}/schedule', schedule),
                     web.post('/api/devices/{did}/command', command), web.post('/api/devices/{did}/assignment', assignment),
                     web.post('/api/settings', settings), web.post('/api/settings/standby', standby_schedule),
                     web.post('/api/rooms/{rid}', room_settings),

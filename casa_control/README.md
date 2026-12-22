@@ -1,5 +1,11 @@
 # Casa Control · pannello casa da 10 pollici
 
+**0.7.25 · Orari delle prese**
+
+In **Soggiorno → Luci e prese → Orari** puoi modificare accensione e spegnimento giornalieri delle Shelly Plug M Gen3. Un orario di spegnimento precedente a quello di accensione si riferisce al mattino successivo. Togli la spunta a **Programmazione attiva** e salva per sospendere gli orari senza cancellarli. Lo stato del relè resta invariato al salvataggio.
+
+Il pannello rilegge le regole dalla presa. Gestisce una coppia esistente di regole giornaliere semplici sul canale 0. Se trova regole diverse o una modifica simultanea, segnala il problema e lascia la gestione delle regole personalizzate all’app Shelly.
+
 **0.7.24 · Benessere ambientale**
 
 Le schede nella home e in Stanze mostrano il comfort quando la stessa sorgente fornisce temperatura e umidità aggiornate. Le soglie iniziali sono 19–23,5 °C e 40–60% di umidità relativa, estremi inclusi. Il pannello confronta i valori mostrati con questi intervalli. Se entrambi sono fuori intervallo, la scheda evidenzia la temperatura e il dettaglio riporta entrambe le condizioni. Senza una delle due letture la scheda rimane neutra.

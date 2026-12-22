@@ -177,6 +177,15 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
         finally:
             reloaded.history.close()
 
+    async def test_schedule_api_is_separate_from_switch_commands(self):
+        path = '/api/devices/light/schedule'
+        self.assertEqual((await self.client.get(path)).status, 400)
+        self.assertEqual((await self.client.post(path, json={})).status, 403)
+        headers = {'X-Casa-Token': self.token}
+        change = dict(start='17:00', end='07:00', rev=2, enabled=True)
+        self.assertEqual((await self.client.post(path, json=change, headers=headers)).status, 400)
+        self.fake.command.assert_not_awaited()
+
     async def test_standby_schedule_defaults_validation_and_persistence(self):
         state = await (await self.client.get('/api/state')).json()
         self.assertEqual(state['standby_schedule'], {'start': '00:00', 'end': '06:00'})
