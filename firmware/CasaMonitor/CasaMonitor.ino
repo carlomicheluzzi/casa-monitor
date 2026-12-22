@@ -124,6 +124,7 @@ void loop() {
     bool safe=!demo&&cloud.live.complete&&!cloud.live.alarm&&!boilerHolds[0].active&&!boilerHolds[1].active;
     updates.tick(safe,safe&&cloud.live.total<cloud.live.config.warning);
     auto updateView=updates.snapshot();
+    local.deferScan(updateView.busy&&updateView.available);
     static int previousState=-1;
     static uint32_t lastDiagnostic=0;
     int state=static_cast<int>(connection.state);

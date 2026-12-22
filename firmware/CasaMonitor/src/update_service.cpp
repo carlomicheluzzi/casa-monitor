@@ -16,7 +16,9 @@ extern const uint8_t rootBundleStart[] asm("_binary_x509_crt_bundle_start");
 extern const uint8_t rootBundleEnd[] asm("_binary_x509_crt_bundle_end");
 extern "C" uint32_t casa_lvgl_heartbeat();
 // Arduino otherwise marks a pending image valid before setup() can test it.
-bool verifyRollbackLater(){return true;}
+// This overrides a weak C symbol in esp32-hal-misc.c. Without C linkage
+// the core selects its default and confirms OTA before setup().
+extern "C" bool verifyRollbackLater(){return true;}
 namespace casa {
 namespace {
 class Body:public Stream {public:std::string text;uint32_t at=millis();

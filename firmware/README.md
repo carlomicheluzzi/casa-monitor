@@ -4,11 +4,15 @@ Firmware Arduino per **Waveshare ESP32-S3-Touch-LCD-4.3C**, 800×480, GT911, 16 
 
 Il firmware implementa **monitor Shelly, display, touch, audio e configurazione Wi-Fi**. Dopo il trasferimento iniziale delle credenziali via USB funziona autonomamente, senza server Python o Mac acceso. I sorgenti e i binari compilati non contengono la chiave Shelly o la password Wi-Fi del proprietario; queste vengono salvate separatamente nella NVS del dispositivo.
 
+## Versione 1.1.12
+
+Include la nuova home della 1.1.11. Dopo l’aggiornamento OTA, il monitor attende 60 secondi e controlla che il ciclo principale e la grafica siano attivi prima di confermare l’avvio. Il controllo USB mostra `boot_verified` a falso durante l’attesa. La ricerca di nuovi Shelly viene rimandata durante l’installazione per dare priorità alle letture dei dispositivi già noti.
+
 ## Versione 1.1.11
 
 La home mostra rete, totale, margine e stato sopra i quattro circuiti. La campanella **Silenzia** in alto diventa rossa in allarme e mostra i secondi residui in ambra dopo il tocco. Gli avvisi dei boiler compaiono solo quando servono. **Impostazioni → Audio** raccoglie volume e prova suono.
 
-Il display tiene l’interfaccia in PSRAM e scarica il firmware in RAM esterna. Controlla la firma del manifest, la dimensione e lo SHA-256 prima di scrivere nella partizione inattiva. Il download richiede un server HTTPS con Content-Length, come GitHub Releases. La percentuale resta visibile fino alla verifica. Lo schermo si spegne durante la scrittura finale. Se un boiler attende il riattacco, l’installazione viene rinviata. La diagnostica USB espone anche `download_percent` e `boot_verified`. Attendere la convalida dell’avvio per almeno un minuto dopo il riavvio.
+Il display tiene l’interfaccia in PSRAM e scarica il firmware in RAM esterna. Controlla la firma del manifest, la dimensione e lo SHA-256 prima di scrivere nella partizione inattiva. Il download richiede un server HTTPS con Content-Length, come GitHub Releases. La percentuale resta visibile fino alla verifica. Lo schermo si spegne durante la scrittura finale. Se un boiler attende il riattacco, l’installazione viene rinviata. La diagnostica USB espone anche `download_percent` e `boot_verified`. La convalida differita richiede almeno la versione 1.1.12 come firmware di destinazione.
 
 Se un vecchio firmware trova la versione ma interrompe l’installazione per memoria insufficiente, può servire un primo passaggio via USB con backup e conservazione della NVS. Il codice che scarica il pacchetto è quello già in esecuzione.
 

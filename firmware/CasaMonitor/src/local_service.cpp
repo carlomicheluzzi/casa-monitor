@@ -122,7 +122,9 @@ void LocalService::task(){
         }
         if(!cfg.localEnabled||WiFi.status()!=WL_CONNECTED){if(mdns&&WiFi.status()!=WL_CONNECTED){MDNS.end();mdns=false;}shedding.evaluate(plan,raw,relays,millis(),true);vTaskDelay(pdMS_TO_TICKS(250));continue;}
         if(!mdns)mdns=MDNS.begin("casa-energia");
-        if(scanRequested.exchange(false)||uint32_t(millis()-lastScan)>=60000){lastScan=millis();
+        // An mDNS sweep can stall the entire poll loop while flash is busy.
+        // Leave the request pending. Keep polling known meters during OTA.
+        if(!deferDiscovery.load()&&(scanRequested.exchange(false)||uint32_t(millis()-lastScan)>=60000)){lastScan=millis();
             for(const char *service:{"_http","_shelly"}){
                 mdns_result_t *results=nullptr;mdns_query_ptr(service,"_tcp",650,16,&results);
                 for(auto *r=results;r;r=r->next){
@@ -135,7 +137,7 @@ void LocalService::task(){
             }
         }
         // Limit identification work between successive rounds of meter reads.
-        if(!candidates.empty()){
+        if(!deferDiscovery.load()&&!candidates.empty()){
             Node candidate;candidate.endpoint.host=candidates.back();candidates.pop_back();
             if(identify(candidate)){
                 auto it=std::find_if(nodes.begin(),nodes.end(),[&](const Node &n){return n.endpoint.id==candidate.endpoint.id;});
