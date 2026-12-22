@@ -6,7 +6,7 @@ Il firmware implementa **monitor Shelly, display, touch, audio e configurazione 
 
 ## Versione 1.1.12
 
-Include la nuova home della 1.1.11. Dopo l’aggiornamento OTA, il monitor attende 60 secondi e controlla che il ciclo principale e la grafica siano attivi prima di confermare l’avvio. Il controllo USB mostra `boot_verified` a falso durante l’attesa. La ricerca di nuovi Shelly viene rimandata durante l’installazione per dare priorità alle letture dei dispositivi già noti.
+La simulazione si avvia da **Impostazioni → Simulazione**. Durante la prova compare **Dati reali** per uscire subito. Dopo l’aggiornamento OTA, il monitor attende 60 secondi e controlla che il ciclo principale e la grafica siano attivi prima di confermare l’avvio. Il controllo USB mostra `boot_verified` a falso durante l’attesa. La ricerca di nuovi Shelly viene rimandata durante l’installazione per dare priorità alle letture dei dispositivi già noti.
 
 ## Versione 1.1.11
 
@@ -35,7 +35,7 @@ Istruzioni, limiti e collaudo da completare sul dispositivo: **[Aggiornamento 1.
 - Il dettaglio distingue **Potenza attuale** ed **Energia cumulata**, con separatori italiani, tensione e stato/età del dato. La curva ha scala numerica in W o kW, minimo/massimo dei campioni disponibili e riferimenti temporali relativi approssimati dalla cadenza di campionamento. Luce usa un grafico più ampio; Forza mostra anche i riquadri dei sotto-contatori. Il pulsante **Misuratore** apre modello, identificativo e canale API. La vista viene creata quando si apre e liberata alla chiusura per conservare memoria interna nella dashboard.
 - Nel dettaglio Forza sono presenti **boiler Carlo, boiler Gloria e lavatrice + asciugatrice**. Le tre associazioni partono vuote, senza attribuire i bagni a una zona presunta. La misura del gruppo lavaggio rimane aggregata; i dettagli non vengono sommati nuovamente al totale di casa.
 - **Impostazioni → Monitor, canali e apparecchi**: modifica di soglie, durata dati/silenziamento, audio, associazione dei quattro canali principali, conferma delle zone e associazione dei tre apparecchi a misuratori dedicati del catalogo. I valori persistono nella NVS. Canali duplicati o riutilizzati come sotto-misure vengono rifiutati.
-- **Simulazione / Dati reali**: dati, storico, allarme e silenziamento separati. Il pulsante Scenario passa fra regolare, preavviso, superamento e perdita dati. Il monitor reale continua ad aggiornarsi in background; l’audio e la schermata seguono la modalità selezionata. Le simulazioni non modificano apparecchi reali.
+- **Impostazioni → Simulazione / Dati reali**: dati, storico, allarme e silenziamento separati. Il pulsante Scenario passa fra regolare, preavviso, superamento e perdita dati. Il monitor reale continua ad aggiornarsi in background; l’audio e la schermata seguono la modalità selezionata. Le simulazioni non modificano apparecchi reali.
 
 **Impostazioni → Monitor → Automazione** permette di attivare il distacco automatico dei boiler dopo aver confermato i canali di zona e inserito la potenza di targa di ciascun boiler da gestire. Il flag parte spento. Serve un Shelly 1PM Gen4 sul canale `switch:0`. La lavanderia rimane in sola lettura.
 

@@ -66,12 +66,13 @@ void NetworkUi::init() {
     homeStatus=label(home,16,128,768,"Avvio Wi-Fi…",MUTED,&casa_font_14);
     lv_obj_set_height(homeStatus,20);lv_label_set_long_mode(homeStatus,LV_LABEL_LONG_DOT);
 
-    label(settings,16,20,500,"Impostazioni",TEXT,&casa_font_24);
+    label(settings,16,20,435,"Impostazioni",TEXT,&casa_font_24);
     auto *back=button(settings,635,12,149,"Torna al monitor");
     lv_obj_add_event_cb(back,event,LV_EVENT_CLICKED,this);
     networkButton=button(settings,16,97,768,"Rete Wi-Fi   →   Cambia rete e indirizzo IP");
     lv_obj_add_event_cb(networkButton,event,LV_EVENT_CLICKED,this);
     energy.init(home,settings);
+    lv_obj_add_event_cb(energy.demoButton,event,LV_EVENT_CLICKED,this);
 
     label(network,16,20,500,"Rete Wi-Fi",TEXT,&casa_font_24);
     auto *networkBack=button(network,635,12,149,"Indietro");
@@ -173,7 +174,8 @@ void NetworkUi::handle(lv_event_t *e) {
         }
         return;
     }
-    if(target==settingsButton) showSettings();
+    if(target==energy.demoButton) showHome();
+    else if(target==settingsButton) showSettings();
     else if(target==networkButton) showNetwork();
     else if(target==saveButton) submit();
     else if(target==retryButton) { request.action=UiAction::Retry; keyboardVisible(false); }

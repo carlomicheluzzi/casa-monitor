@@ -132,9 +132,14 @@ int main(int argc,char **argv) {
     energy.config.mappingConfirmed=true;
     std::vector<MeterSource> catalog(energy.config.sources.begin(),energy.config.sources.begin()+4);
     for(auto &source:catalog)source.name="Shelly EM";
+    CHECK(!findText(lv_scr_act(),"Simulazione"));
+    click(ui.settingsButton);layout();
+    CHECK(visible(ui.energy.demoButton));fitsScreen(ui.energy.demoButton);
+    click(ui.energy.demoButton);
+    CHECK(ui.homeVisible()&&ui.energy.takeRequest().action==EnergyAction::ToggleDemo);
     ui.energy.update(energy,true,0,true,catalog);layout();
     for(auto *tile:ui.energy.tiles)fitsScreen(tile);
-    fitsScreen(ui.energy.demoButton);fitsScreen(ui.energy.muteButton);CHECK(!findText(lv_scr_act(),"Prova suono"));
+    CHECK(visible(ui.energy.realButton));fitsScreen(ui.energy.realButton);fitsScreen(ui.energy.muteButton);CHECK(!findText(lv_scr_act(),"Prova suono"));
     CHECK(lv_obj_has_state(ui.energy.muteButton,LV_STATE_DISABLED));
     CHECK(lv_obj_get_y(ui.energy.muteButton)<lv_obj_get_y(ui.energy.tiles[0]));
     for(auto *tile:ui.energy.tiles)CHECK(lv_obj_get_height(tile)==150);
@@ -148,6 +153,8 @@ int main(int argc,char **argv) {
     for(auto &r:localEnergy.readings)r.local=true;
     ui.energy.update(localEnergy,false,0,true,catalog);
     render(out+"/energy-home.ppm");
+    CHECK(!visible(ui.energy.demoButton)&&!visible(ui.energy.realButton)&&!findText(lv_scr_act(),"Scenario:"));
+    CHECK(lv_obj_get_x(ui.energy.muteButton)+lv_obj_get_width(ui.energy.muteButton)<lv_obj_get_x(ui.settingsButton));
     ui.energy.update(energy,false,0,true,catalog);layout();lv_refr_now(nullptr);
     flushCount=0;ui.energy.update(energy,false,0,true,catalog);layout();lv_refr_now(nullptr);
     CHECK(flushCount==0); // Also outside simulation, with its button hidden.
@@ -242,7 +249,8 @@ int main(int argc,char **argv) {
     CHECK(energy.alarm);CHECK(!energy.complete);CHECK(energy.mutedSeconds>0);render(out+"/energy-offline-alarm.ppm");
     CHECK(lv_obj_has_state(ui.energy.muteButton,LV_STATE_DISABLED));
     CHECK(findText(ui.energy.muteButton,std::to_string(energy.mutedSeconds)+" s"));
-    click(ui.energy.demoButton);CHECK(ui.energy.takeRequest().action==EnergyAction::ToggleDemo);
+    click(ui.energy.realButton);CHECK(ui.energy.takeRequest().action==EnergyAction::ToggleDemo);
+    ui.energy.update(localEnergy,false,0,true,catalog);
     ui.showSettings();click(ui.energy.settingsButton);layout();render(out+"/energy-settings.ppm");
     auto *monitorTabs=findWidget(lv_scr_act(),lv_tabview_class);
     CHECK(monitorTabs);

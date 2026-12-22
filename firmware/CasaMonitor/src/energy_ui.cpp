@@ -77,7 +77,7 @@ void checkboxStyle(lv_obj_t *o) {
 void EnergyUi::init(lv_obj_t *home,lv_obj_t *settings) {
     demoScenario=button(home,137,12,190,"Scenario: regolare");
     show(demoScenario,false);
-    muteButton=button(home,337,12,122,"Silenzia");
+    muteButton=button(home,498,12,122,"Silenzia");
     lv_obj_set_style_pad_all(muteButton,0,0);
     auto *caption=lv_obj_get_child(muteButton,0);
     lv_obj_set_width(caption,82);lv_obj_align(caption,LV_ALIGN_CENTER,15,0);
@@ -96,7 +96,9 @@ void EnergyUi::init(lv_obj_t *home,lv_obj_t *settings) {
     };
     stroke(bell,12);stroke(clapper,3);stroke(slash,2);
     lv_obj_add_state(muteButton,LV_STATE_DISABLED);
-    demoButton=button(home,470,12,150,"Simulazione");
+    demoButton=button(settings,470,12,150,"Simulazione");
+    realButton=button(home,470,12,150,"Dati reali");
+    show(realButton,false);
     label(home,16,65,194,"Potenza totale",&casa_font_14,MUTED);
     totalLabel=label(home,16,82,196,"— kW",&casa_font_32);
     remaining=label(home,220,72,182,"Limite 4,50 kW\nMargine — kW",&casa_font_16,MUTED);
@@ -129,7 +131,7 @@ void EnergyUi::init(lv_obj_t *home,lv_obj_t *settings) {
         lv_obj_add_event_cb(tile,event,LV_EVENT_CLICKED,this);
     }
     settingsButton=button(settings,16,158,768,"Monitor, canali e apparecchi   →");
-    for(auto *o:{demoButton,muteButton,demoScenario,settingsButton})lv_obj_add_event_cb(o,event,LV_EVENT_CLICKED,this);
+    for(auto *o:{demoButton,realButton,muteButton,demoScenario,settingsButton})lv_obj_add_event_cb(o,event,LV_EVENT_CLICKED,this);
 
     configuration=panel(lv_scr_act(),0,0,800,480);show(configuration,false);
     label(configuration,16,18,600,"Impostazioni monitor",&casa_font_24);
@@ -238,7 +240,7 @@ void EnergyUi::handle(lv_event_t *e) {
     if(o==keyboard&&(code==LV_EVENT_READY||code==LV_EVENT_CANCEL)){keyboardVisible(false);return;}
     for(auto *f:fields) if(o==f){keyboardVisible(true,f);return;}
     for(size_t i=0;i<tiles.size();++i)if(o==tiles[i]){openDetail(int(i));return;}
-    if(o==demoButton)request.action=EnergyAction::ToggleDemo;
+    if(o==demoButton||o==realButton)request.action=EnergyAction::ToggleDemo;
     else if(o==muteButton)request.action=EnergyAction::Mute;
     else if(o==demoScenario){request.action=EnergyAction::Scenario;request.scenario=(selectedScenario+1)%4;}
     else if(o==settingsButton)openConfig();
@@ -349,7 +351,11 @@ void EnergyUi::update(const EnergyModel &m,bool demo,int scenario,bool audioAvai
         else lv_obj_add_state(muteButton,LV_STATE_DISABLED);
     }
     text(lv_obj_get_child(muteButton,0),m.mutedSeconds?std::to_string(m.mutedSeconds)+" s":"Silenzia");
-    show(demoScenario,demo);
+    if(lv_obj_has_flag(realButton,LV_OBJ_FLAG_HIDDEN)==demo){
+        show(realButton,demo);
+        show(demoScenario,demo);
+        lv_obj_set_x(muteButton,demo?337:498);
+    }
     const char *scenarios[]={"regolare","preavviso","superamento","perdita dati"};
     text(lv_obj_get_child(demoScenario,0),std::string("Scenario: ")+scenarios[std::max(0,std::min(scenario,3))]);
     text(sourceLabel,std::string(demo?"SIMULAZIONE":m.transport)+
