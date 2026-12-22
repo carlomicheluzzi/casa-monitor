@@ -67,6 +67,17 @@ def validate_settings(value):
     return result
 
 
+def validate_comfort(value):
+    if not isinstance(value, dict) or set(value) != {'min_c', 'max_c', 'min_rh', 'max_rh'}:
+        raise ValueError('Indica i quattro limiti di comfort')
+    for unit, low, high, scale in [('c', 5, 35, 2), ('rh', 0, 100, 1)]:
+        a, b = value['min_' + unit], value['max_' + unit]
+        if not (number(a) and number(b) and low <= a < b <= high
+                and int(a * scale) == a * scale and int(b * scale) == b * scale):
+            raise ValueError('Intervallo di comfort non valido')
+    return value
+
+
 def validate_standby_schedule(value):
     if not isinstance(value, dict) or set(value) != {'start', 'end'}:
         raise ValueError('Indica l’inizio e la fine della fascia oraria')
@@ -298,6 +309,7 @@ class Home:
                               and number(d['state'].get('temperature_c'))], key=lambda d: d['kind'] != 'sensor')
             primary = climate[0] if climate else None
             rooms.append({'id': rid, 'name': name, 'icon': icon, 'zone': self.room_zone(rid),
+                          'comfort': self.room_overrides.get(rid, {}).get('comfort'),
                           'device_count': len(members), 'lights_total': len(lights),
                           'lights_on': sum(d['state'].get('on') is True for d in fresh),
                           'lights_unknown': len(lights)-len(fresh),

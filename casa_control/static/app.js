@@ -399,7 +399,101 @@ function ds(room){return S.devices.filter(d=>d.room===room);}
 function header(title,desc='',actions='',eyebrow='CASA CONTROL'){return `<div class="page-heading"><div><p class="eyebrow">${eyebrow}</p><h1>${esc(title)}</h1>${desc?`<p class="page-description">${esc(desc)}</p>`:''}</div>${actions?`<div class="heading-actions">${actions}</div>`:''}</div>`;}
 function btn(text,action,ic,cls=''){return `<button type="button" class="btn ${cls}" data-action="${action}">${ic?icon(ic):''}${text}</button>`;}
 function alarm(){return S.energy.status==='alarm'?`<div class="alarm-banner" role="alert">${icon('energy')}<div><strong>Soglia di potenza superata</strong><p>${S.energy.complete?`${watt(S.energy.total_w)} assorbiti · limite ${watt(S.energy.limit_w)}`:'Letture incomplete: l’allarme precedente resta attivo.'}</p></div><button class="btn" data-route="energy">Dettaglio</button></div>`:'';}
-function roomCard(r){const state=r.lights_total?(r.lights_unknown?`${r.lights_on} accese · ${r.lights_unknown} da verificare`:r.lights_on?`${r.lights_on} ${r.lights_on===1?'accesa':'accese'}`:'Luci spente'):'';return `<button class="room-card ${r.lights_on?'has-lights':''}" data-room="${r.id}" aria-label="Apri ${esc(r.name)}"><div class="room-top"><span class="room-symbol">${icon(r.icon)}</span><span class="zone">${r.zone?'Zona '+r.zone:r.device_count?'Zona da associare':'Nessun dispositivo'}</span></div><h3>${esc(r.name)}</h3><div class="room-stats">${r.temperature_c!=null?`<span class="temperature">${fmt(r.temperature_c)}°</span>`:''}${r.lights_total?`<span class="light-state ${r.lights_on?'blue':''}">${icon('bulb')}${esc(state)}</span>`:r.device_count?`<span>${r.device_count} dispositivi</span>`:`<span class="empty-room">Da configurare</span>`}</div>${icon('chevron','chevron')}</button>`;}
+// Local display preferences. These values never set thermostat targets.
+const defaultComfort={min_c:19,max_c:23.5,min_rh:40,max_rh:60};
+function roomComfort(r,limits=r.comfort||defaultComfort){
+  const t=r.temperature_c,h=r.humidity_percent;
+  if(!Number.isFinite(t)||!Number.isFinite(h)||h<0||h>100)return null;
+  // Match the precision shown on the card, including values right on the limits.
+  const temp=Math.round(t*10)/10,rh=Math.round(h);
+  const heat=temp>limits.max_c?['warm','Caldo']:temp<limits.min_c?['cool','Freddo']:null;
+  const moisture=rh>limits.max_rh?['wet','Umido']:rh<limits.min_rh?['dry','Secco']:null;
+  const [key,label]=heat||moisture||['good','Comfort'];
+  return {key,label,description:heat&&moisture?label+' e '+moisture[1].toLowerCase():label,temp,rh};
+}
+
+function roomCard(r){
+  const c=roomComfort(r);
+  const lights=r.lights_unknown?`${r.lights_on} ${r.lights_on===1?'accesa':'accese'} · ${r.lights_unknown} da verificare`:
+    r.lights_on?`${r.lights_on} ${r.lights_on===1?'accesa':'accese'}`:'Luci spente';
+  const info=r.lights_total?`<span class="light-state ${r.lights_on?'lit':''}">${icon('bulb')}${esc(lights)}</span>`:
+    r.device_count?`<span>${r.device_count} ${r.device_count===1?'dispositivo':'dispositivi'}</span>`:'<span class="empty-room">Da configurare</span>';
+  return `<button class="room-card ${c?'comfort-'+c.key:''}" data-room="${r.id}" aria-label="Apri ${esc(r.name)}" ${c?`aria-description="${c.description}, ${fmt(c.temp)} gradi, umidità ${c.rh}%"`:''}>
+    <div class="room-top"><span class="room-symbol">${icon(r.icon)}</span>${c?`<span class="feel">${c.label}</span>`:''}<span class="zone">${r.zone?'Zona '+r.zone:r.device_count?'Zona da associare':'Nessun dispositivo'}</span></div>
+    <h3>${esc(r.name)}</h3>
+    <div class="room-stats">
+      ${Number.isFinite(r.temperature_c)?`<span class="temperature">${fmt(c?.temp??r.temperature_c)}°</span>`:''}
+      ${c?`<span class="moist"><svg aria-hidden="true" viewBox="0 0 16 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M8 1.8C6 5 2 9.2 2 12.5a6 6 0 0012 0C14 9.2 10 5 8 1.8z"/></svg>${c.rh}%</span>`:''}
+      ${info}
+    </div>${icon('chevron','chevron')}
+  </button>`;
+}
+
+function comfortButton(r){
+  const c=roomComfort(r);
+  return `<button type="button" class="btn comfort-open ${c?'comfort-'+c.key:''}" data-action="comfort">${icon('temp')}Benessere${c?' · '+c.label:''}</button>`;
+}
+
+function comfortChart(r,limits){
+  const c=roomComfort(r,limits);
+  if(!c)return '<p class="dialog-note">Indicatore in attesa di temperatura e umidità aggiornate.</p>';
+  // The central square represents the chosen intervals. Keep outliers on the dial.
+  const axis=(v,min,max)=>Math.max(-55,Math.min(55,30*(2*v-min-max)/(max-min)));
+  const x=axis(c.rh,limits.min_rh,limits.max_rh),y=-axis(c.temp,limits.min_c,limits.max_c);
+  return `<div class="comfort-gauge comfort-${c.key}">
+    <svg viewBox="-150 -112 300 224" aria-hidden="true">
+      <circle r="82" fill="none" stroke="#617486"/>
+      <path d="M-82 0H82M0 -82V82" stroke="#526370" stroke-dasharray="3 4"/>
+      <rect x="-30" y="-30" width="60" height="60" rx="3" stroke="#63cda2" fill="#63cda229"/>
+      <text y="-94">Caldo</text><text y="106">Freddo</text><text x="-115" y="5">Secco</text><text x="115" y="5">Umido</text>
+      <circle cx="${x}" cy="${y}" r="6" fill="currentColor" stroke="#10161b" stroke-width="2"/>
+    </svg>
+    <div><strong>${c.description}</strong><b>${fmt(c.temp)} °C</b><b>${c.rh}%</b><small>Il riquadro verde indica la tua zona di comfort.</small></div>
+  </div>`;
+}
+
+function comfortFields(limits){
+  return [['min_c','Temperatura minima'],['max_c','Temperatura massima'],['min_rh','Umidità minima'],['max_rh','Umidità massima']].map(([key,title])=>{
+    const temp=key.endsWith('_c');
+    return `<div><small>${title}</small><div class="comfort-step">
+      <button type="button" data-action="comfort-step" data-delta="-1" aria-label="Riduci ${title.toLowerCase()}">−</button>
+      <input type="hidden" name="${key}" value="${esc(limits[key])}"><output>${fmt(limits[key],temp?1:0)}${temp?'°':'%'}</output>
+      <button type="button" data-action="comfort-step" data-delta="1" aria-label="Aumenta ${title.toLowerCase()}">+</button>
+    </div></div>`;
+  }).join('');
+}
+function comfortValues(form){
+  return Object.fromEntries([...new FormData(form)].map(([key,v])=>[key,Number(v)]));
+}
+function comfortAction(action,b){
+  const r=S.rooms.find(room=>room.id===roomId);
+  if(!r)return;
+  if(action==='comfort'){
+    const limits=r.comfort||defaultComfort;
+    return modal('Benessere · '+r.name,'Le soglie cambiano solo gli indicatori del pannello. Il riscaldamento resta invariato.',
+      `<form data-form="comfort" data-id="${r.id}">
+        <div id="comfort-chart">${comfortChart(r,limits)}</div>
+        <div class="comfort-fields">${comfortFields(limits)}</div>
+        <div class="comfort-error" role="status"></div>
+        <div class="form-actions"><button type="button" class="btn" data-action="comfort-reset">Valori iniziali</button><button type="submit" class="btn primary">Salva soglie</button></div>
+      </form>`);
+  }
+  const f=b.form;
+  if(action==='comfort-reset')f.querySelector('.comfort-fields').innerHTML=comfortFields(defaultComfort);
+  else{
+    const input=b.parentElement.querySelector('input'),key=input.name,temp=key.endsWith('_c');
+    const next=Number(input.value)+Number(b.dataset.delta)*(temp?0.5:1);
+    const min=key.startsWith('min'),other=Number(f.elements[(min?'max':'min')+key.slice(3)].value);
+    if(next<(temp?5:0)||next>(temp?35:100)||(min?next>=other:next<=other)){
+      f.querySelector('.comfort-error').textContent='Limite raggiunto. Il minimo deve restare inferiore al massimo.';
+      return;
+    }
+    input.value=next;
+    b.parentElement.querySelector('output').textContent=fmt(next,temp?1:0)+(temp?'°':'%');
+  }
+  f.querySelector('.comfort-error').textContent='';
+  $('#comfort-chart').innerHTML=comfortChart(r,comfortValues(f));
+}
 function unusualEnergyZones(){
   return [...new Set((S.insights?.alerts||[]).filter(a=>!a.cleared_at).map(a=>a.zone))];
 }
@@ -545,7 +639,7 @@ let content='';
 if(roomTab==='lights')content=lights.length?`<div class="room-lights-grid">${lights.map(lightRow).join('')}</div>`:'<div class="empty-state">Nessuna luce o presa associata a questa stanza.</div>';
 else if(roomTab==='climate')content=climate.length?`<div class="room-climate-grid">${climate.map(d=>climateCard(d)).join('')}</div>`:'<div class="empty-state">Nessun sensore o termostato associato.<br>La temperatura non viene stimata.</div>';
 else content=blinds.length?`<div class="shutter-grid">${blinds.map(d=>shutterCard(d)).join('')}</div><p class="shutter-hint">Ripremi lo stesso pulsante per fermare. Arresto automatico dopo 90 secondi. La posizione non viene stimata.</p>`:'<div class="empty-state">Nessuna tapparella associata a questa stanza.</div>';
-return `${header(r.name,`${r.zone?'Zona '+r.zone:'Zona elettrica da associare'} · ${all.length} dispositivi`,btn('Tutte le stanze','rooms','back'),'LA TUA CASA')}${alarm()}<div class="room-summary"><span class="room-summary-icon">${icon(r.icon)}</span><div><small>Temperatura ${r.climate_source==='sensor'?'ambiente':'misurata'}</small><strong>${fmt(r.temperature_c)}°<span>${r.humidity_percent!=null?fmt(r.humidity_percent,0)+'% umidità':'Nessun dato di umidità'}</span></strong></div><div class="room-light-summary">${icon('bulb')}<span>${r.lights_total?`${r.lights_on} ${r.lights_on===1?'luce accesa':'luci accese'}${r.lights_unknown?' · '+r.lights_unknown+' stati da verificare':''}`:'Nessuna luce associata'}</span></div>${climate.length?`<button class="btn" data-room-tab="climate">${icon('temp')}Regola clima</button>`:''}</div>${submetersView(all.filter(d=>d.kind==='submeter'),true)}<div class="filters room-tabs">${tabs.map(([id,label,count])=>`<button class="filter ${roomTab===id?'active':''}" data-room-tab="${id}">${label} <span class="muted">${count}</span></button>`).join('')}</div>${content}`;
+return `${header(r.name,`${r.zone?'Zona '+r.zone:'Zona elettrica da associare'} · ${all.length} dispositivi`,btn('Tutte le stanze','rooms','back'),'LA TUA CASA')}${alarm()}<div class="room-summary"><span class="room-summary-icon">${icon(r.icon)}</span><div><small>Temperatura ${r.climate_source==='sensor'?'ambiente':'misurata'}</small><strong>${fmt(r.temperature_c)}°<span>${r.humidity_percent!=null?fmt(r.humidity_percent,0)+'% umidità':'Nessun dato di umidità'}</span></strong></div>${climate.length?comfortButton(r):''}<div class="room-light-summary">${icon('bulb')}<span>${r.lights_total?`${r.lights_on} ${r.lights_on===1?'luce accesa':'luci accese'}${r.lights_unknown?' · '+r.lights_unknown+' stati da verificare':''}`:'Nessuna luce associata'}</span></div>${climate.length?`<button class="btn" data-room-tab="climate">${icon('temp')}Regola clima</button>`:''}</div>${submetersView(all.filter(d=>d.kind==='submeter'),true)}<div class="filters room-tabs">${tabs.map(([id,label,count])=>`<button class="filter ${roomTab===id?'active':''}" data-room-tab="${id}">${label} <span class="muted">${count}</span></button>`).join('')}</div>${content}`;
 }
 function climateView(){
   const devices=S.devices.filter(d=>['sensor','thermostat'].includes(d.kind));
@@ -670,6 +764,11 @@ const alertMessage=(route==='home'||overviewTitles[route])&&S.energy.status==='a
 if(announcement.textContent!==alertMessage)announcement.textContent=alertMessage;
 const alertDetails=$('#dialog[open] #energy-alert-details');
 if(alertDetails)alertDetails.innerHTML=energyAlertDetails();
+const chart=$('#dialog[open] #comfort-chart');
+if(chart){
+  const room=S.rooms.find(r=>r.id===chart.closest('form').dataset.id);
+  if(room)chart.innerHTML=comfortChart(room,comfortValues(chart.closest('form')));
+}
 const jobDetails=$('#dialog[open] #compact-scene-job');
 if(jobDetails)jobDetails.innerHTML=sceneJobDetails(currentSceneJob());
 $('#footer').innerHTML=`<div class="footer-providers">${Object.entries(S.providers).map(([b,p])=>`<span><i class="dot ${p.status==='online'?'green':'amber'}"></i>${b}</span>`).join('')}</div><span>Casa Control · collegamenti locali · ${S.devices.length} elementi</span>`;
@@ -687,6 +786,7 @@ function sound(){if(!audioContext)return;try{for(let i=0;i<2;i++){const osc=audi
 function unlockAudio(){try{if(!audioContext)audioContext=new(window.AudioContext||window.webkitAudioContext)();if(audioContext.state==='suspended')audioContext.resume();}catch{}}
 document.addEventListener('pointerdown',()=>{lastInteraction=Date.now();unlockAudio();},{passive:true});document.addEventListener('keydown',()=>{lastInteraction=Date.now();if(sleeping)wake();});$('#standby').addEventListener('click',e=>{e.stopPropagation();if(e.target.closest('a'))return;e.preventDefault();wake();});
 document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||b.disabled||b.closest('#standby'))return;if(b.dataset.heating)return heatingAction(b);if(b.dataset.roomTab){roomTab=b.dataset.roomTab;render(true);return;}if(b.dataset.room)return navigate('room',b.dataset.room);if(b.dataset.route)return navigate(b.dataset.route);if(b.dataset.filter){deviceFilter=b.dataset.filter;render(true);return;}if(b.dataset.settingsTab){settingsTab=b.dataset.settingsTab;render(true);return;}if(b.dataset.shutter){const d=S.devices.find(d=>d.id===b.dataset.shutter);return send(d.id,'shutter',!d.available||d.state.active_direction===b.dataset.value?'stop':b.dataset.value);}if(b.dataset.info)return deviceInfo(b.dataset.info);if(b.dataset.detail)return detail(b.dataset.detail);if(b.dataset.explicitOn){b.disabled=true;return send(b.dataset.explicitOn,'on',b.dataset.value==='true');}if(b.dataset.toggle){const d=S.devices.find(d=>d.id===b.dataset.toggle);b.disabled=true;return send(d.id,'on',!d.state.on);}if(b.dataset.step){const el=$('#dialog input[name=target]'),value=Math.min(30,Math.max(5,Number(el.value)+Number(b.dataset.step)));el.value=value;$('.target-value').textContent=fmt(value)+'°';return;}if(b.dataset.mode){b.disabled=true;const ok=await send(b.dataset.mode,'mode',b.dataset.value);if(ok)$('#dialog').close();else b.disabled=false;return;}if(b.dataset.settingToggle){const key=b.dataset.settingToggle,next=b.getAttribute('aria-checked')!=='true';b.setAttribute('aria-checked',String(next));const form=b.closest('form');form.querySelector(`input[name="${key}"]`).value=String(next);form.dataset.dirty='true';return;}const action=b.dataset.action;if(!action)return;
+if(['comfort','comfort-step','comfort-reset'].includes(action))return comfortAction(action,b);
 if(b.dataset.departureGroup)return openDepartureDetails(b.dataset.departureGroup);
 if(action==='departure-results')return openDepartureDetails();
 if(action==='scene-results')return modal('Esito scenario','',`<div id="compact-scene-job">${sceneJobDetails(currentSceneJob())}</div>`);
@@ -698,7 +798,17 @@ if(action==='energy-alert-open-page'){$('#dialog').close();energyMode='live';ret
 if(action==='close-dialog')return $('#dialog').close();if(action==='sleep')return sleep();if(action==='fullscreen'){try{document.fullscreenElement?await document.exitFullscreen():await document.documentElement.requestFullscreen();}catch{toast('Schermo intero non disponibile in questa finestra.');}return;}if(action==='lights'){deviceFilter='Luci accese';return navigate('devices');}if(action==='energy-settings'){settingsTab='energy';return navigate('settings');}if(action==='sound'){unlockAudio();sound();return toast('Due segnali brevi. Verifica anche il volume e gli altoparlanti del display.');}if(action==='network-open'||action==='update-check'){b.disabled=true;try{const r=await api(action==='network-open'?'network/open':'updates/check',{});if(action==='update-check'){updateMessage=r.message;$('#update-result').textContent=r.message;}else toast(r.message);}catch(e){toast(e.message);}b.disabled=false;}});
 document.addEventListener('input',e=>{const form=e.target.closest('form');if(form&&$('#main').contains(form))form.dataset.dirty='true';if(e.target.id==='brightness')$('#brightness-value').textContent=e.target.value+'%';});
 document.addEventListener('change',async e=>{const form=e.target.closest('form');if(form&&$('#main').contains(form))form.dataset.dirty='true';const rid=e.target.dataset.roomZone;if(rid){try{await api(`rooms/${rid}`,{zone:e.target.value?Number(e.target.value):null});toast('Zona della stanza salvata.');await poll();}catch(err){toast(err.message);}}});
-document.addEventListener('submit',async e=>{const f=e.target;if(!f.dataset.form)return;e.preventDefault();const button=f.querySelector('button[type=submit]');button.disabled=true;const data=Object.fromEntries(new FormData(f));try{if(f.dataset.form==='bosch-link'){await beginBoschLink(data.client_id.trim());}else if(f.dataset.form==='standby-schedule'){await api('settings/standby',data);delete f.dataset.dirty;toast('Fascia oraria salvata.');await poll();}else if(f.dataset.form==='assignment'){await api(`devices/${f.dataset.id}/assignment`,data);$('#dialog').close();toast('Nome e stanza salvati.');await poll();}else if(f.dataset.form==='insights'){await api('insights/settings',{enabled:data.enabled==='true',ratio:Number(data.ratio),extra_w:Number(data.extra_w),duration_minutes:Number(data.duration_minutes)});$('#dialog').close();toast('Avvisi salvati.');await poll();}else if(['setpoint','brightness'].includes(f.dataset.form)){const action=f.dataset.form;const ok=await send(f.dataset.id,action,Number(data.target??data.brightness));if(ok)$('#dialog').close();}else{const values={};for(const [k,v]of Object.entries(data))values[k]=k==='panel_name'?v:['audio_enabled','standby_enabled'].includes(k)?v==='true':Number(v);await api('settings',values);delete f.dataset.dirty;toast('Impostazioni salvate.');await poll();}}catch(err){toast(err.message);}finally{button.disabled=false;}});
+document.addEventListener('submit',async e=>{const f=e.target;if(!f.dataset.form)return;e.preventDefault();const button=f.querySelector('button[type=submit]');button.disabled=true;const data=Object.fromEntries(new FormData(f));try{
+if(f.dataset.form==='comfort'){
+  try{
+    await api('rooms/'+f.dataset.id,{comfort:comfortValues(f)});
+    $('#dialog').close();
+    toast('Soglie di comfort salvate.');
+    await poll();
+  }catch(err){f.querySelector('.comfort-error').textContent=err.message;}
+  return;
+}
+if(f.dataset.form==='bosch-link'){await beginBoschLink(data.client_id.trim());}else if(f.dataset.form==='standby-schedule'){await api('settings/standby',data);delete f.dataset.dirty;toast('Fascia oraria salvata.');await poll();}else if(f.dataset.form==='assignment'){await api(`devices/${f.dataset.id}/assignment`,data);$('#dialog').close();toast('Nome e stanza salvati.');await poll();}else if(f.dataset.form==='insights'){await api('insights/settings',{enabled:data.enabled==='true',ratio:Number(data.ratio),extra_w:Number(data.extra_w),duration_minutes:Number(data.duration_minutes)});$('#dialog').close();toast('Avvisi salvati.');await poll();}else if(['setpoint','brightness'].includes(f.dataset.form)){const action=f.dataset.form;const ok=await send(f.dataset.id,action,Number(data.target??data.brightness));if(ok)$('#dialog').close();}else{const values={};for(const [k,v]of Object.entries(data))values[k]=k==='panel_name'?v:['audio_enabled','standby_enabled'].includes(k)?v==='true':Number(v);await api('settings',values);delete f.dataset.dirty;toast('Impostazioni salvate.');await poll();}}catch(err){toast(err.message);}finally{button.disabled=false;}});
 $('#dialog').addEventListener('close',()=>{
   if((route==='home'||overviewTitles[route])&&$('#dialog #energy-alert-details'))($('#energy-alert-button')||$('#main')).focus({preventScroll:true});
 });

@@ -1,5 +1,11 @@
 # Casa Control · pannello casa da 10 pollici
 
+**0.7.24 · Benessere ambientale**
+
+Le schede nella home e in Stanze mostrano il comfort quando la stessa sorgente fornisce temperatura e umidità aggiornate. Le soglie iniziali sono 19–23,5 °C e 40–60% di umidità relativa, estremi inclusi. Il pannello confronta i valori mostrati con questi intervalli. Se entrambi sono fuori intervallo, la scheda evidenzia la temperatura e il dettaglio riporta entrambe le condizioni. Senza una delle due letture la scheda rimane neutra.
+
+Apri una stanza con sensore o valvola e tocca **Benessere**. Il grafico mostra il punto misurato rispetto al riquadro di comfort. Modifica i limiti con − e + e tocca **Salva soglie**. Per ripristinarli tocca **Valori iniziali** e salva. Il pannello conserva le preferenze per stanza in `rooms.json`. La stima è locale e non interviene sul riscaldamento.
+
 Novità **0.4.0**: [screensaver con ora, luna e previsioni di Bolzano](SCREENSAVER.md), aggiornamento meteo e cache senza Internet. Rimangono disponibili storico energetico e scenari della 0.3.0.
 
 Novità **0.3.0**: [storico mensile, confronto annuale per zona e scenari di uscita/rientro](HISTORY-AND-SCENES.md). Nessun comando viene inviato alla casa durante i test o la pubblicazione.

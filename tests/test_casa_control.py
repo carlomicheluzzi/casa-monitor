@@ -151,6 +151,32 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.client.get('/api/state',headers={'Host':'external.example'})).status,403)
         self.assertEqual((await self.client.get('/assets/device-keys.json')).status,404)
 
+    async def test_room_comfort_persists_without_zone_or_device_changes(self):
+        headers = {'X-Casa-Token': self.token}
+        path = '/api/rooms/cucina'
+        limits = dict(min_c=18.5, max_c=23, min_rh=35, max_rh=60)
+        async def post(data, expected=200):
+            response = await self.client.post(path, json=data, headers=headers)
+            self.assertEqual(response.status, expected)
+        self.assertEqual((await self.client.post(path, json={'comfort': limits})).status, 403)
+        await post({'zone': 2})
+        await post({'comfort': limits})
+        self.assertEqual(self.home.room_zone('cucina'), 2)
+        await post({'zone': 1})
+        for invalid in [None, {}, dict(limits, max_c=18.5), dict(limits, min_c=18.1),
+                        dict(limits, max_rh=101), dict(limits, min_rh=True), dict(limits, min_rh=65)]:
+            await post({'comfort': invalid}, 400)
+        await post({'comfort': limits, 'zone': 2}, 400)
+        reloaded = Home(Path(self.tmp.name))
+        try:
+            rooms = {r['id']: r for r in reloaded.snapshot()['rooms']}
+            self.assertEqual(rooms['cucina']['comfort'], limits)
+            self.assertEqual(rooms['cucina']['zone'], 1)
+            self.assertIsNone(rooms['soggiorno']['comfort'])
+            self.fake.command.assert_not_awaited()
+        finally:
+            reloaded.history.close()
+
     async def test_standby_schedule_defaults_validation_and_persistence(self):
         state = await (await self.client.get('/api/state')).json()
         self.assertEqual(state['standby_schedule'], {'start': '00:00', 'end': '06:00'})

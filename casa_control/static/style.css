@@ -446,3 +446,53 @@ body[data-view=energy] .history-summary .number{font-size:30px;margin:5px 0}
   .departure-card{padding-block:10px}
   .history-overview .history-table th,.history-overview .history-table td{padding:4px 6px;font-size:12px}
 }
+
+/* Benessere ambientale */
+.comfort-warm{--wash:#55301ade;--edge:#945735;--ink:#ffb374}
+.comfort-good{--wash:#10463bde;--edge:#297765;--ink:#86edc1}
+.comfort-cool{--wash:#133f6cde;--edge:#3575aa;--ink:#85c9ff}
+.comfort-wet{--wash:#392755de;--edge:#7354a1;--ink:#c6a9ff}
+.comfort-dry{--wash:#503f14de;--edge:#8a723b;--ink:#ffda78}
+.room-card[class*="comfort-"]{background:linear-gradient(112deg,var(--wash),transparent 135%),#102137;border-color:var(--edge)}
+.room-card .room-top{justify-content:flex-start}
+.room-card .room-symbol{color:var(--ink,#a3b4c3)}
+.room-card .feel{font-size:14px;color:var(--ink);font-weight:600;margin-left:10px}
+.room-card .zone{margin-left:auto;text-align:right}
+.room-card .moist{display:inline-flex;align-items:center;font-size:15px;gap:4px;color:#d4e4ee}
+.room-card .moist svg{height:16px;width:13px}
+.room-card .room-stats{padding-right:15px;width:100%;line-height:1.2}
+.room-card .room-stats .light-state.lit{color:#ffe29a}
+.room-card .light-state svg{flex-shrink:0}
+.room-card .light-state.lit svg{filter:drop-shadow(0 0 3px #ffd55c78)}
+.room-card .room-stats .temperature{font-size:20px;font-weight:600}
+.room-summary{flex-wrap:wrap}
+.comfort-open,.comfort-gauge{color:var(--ink,var(--muted))}
+.comfort-open{border-color:var(--edge,var(--line))}
+.comfort-gauge{display:grid;grid-template-columns:58% 1fr;align-items:center;margin-bottom:16px}
+.comfort-gauge svg{width:100%;font-size:15px;text-anchor:middle;fill:var(--muted)}
+.comfort-gauge strong,.comfort-gauge b{display:block;font-size:21px;margin-bottom:7px}
+.comfort-gauge b{color:var(--text);font-weight:500}
+.comfort-gauge small,.comfort-fields small{display:block;line-height:1.4;font-size:13px}
+.comfort-fields{display:grid;grid-template-columns:1fr 1fr;gap:14px 20px}
+.comfort-step{margin-top:5px;display:flex;align-items:center;justify-content:space-between;background:#10171e;border-radius:10px}
+.comfort-step button{border-radius:10px;background:var(--raised);width:48px;height:46px;font-size:22px}
+.comfort-step output{font-size:19px}
+.comfort-error{margin-top:10px;color:var(--amber);font-size:13px}
+#comfort-chart .dialog-note{margin:0 0 18px}
+@media(max-width:1190px){
+  .room-card .room-stats{gap:7px;padding-right:10px;font-size:11px}
+  .room-card .room-stats .temperature{font-size:16px}
+  .room-card .moist,.room-card .feel{font-size:12px}
+  .room-card .moist{gap:2px}
+  .room-card .feel{margin-left:5px}
+}
+@media(max-width:980px){
+  .room-card .room-stats{flex-wrap:wrap}
+  .room-card .room-top{flex-wrap:wrap;row-gap:4px}
+}
+@media(max-width:490px){
+  .comfort-fields{grid-template-columns:1fr}
+  .comfort-gauge{grid-template-columns:1fr}
+  .comfort-gauge svg{max-height:160px}
+  .comfort-gauge b{display:inline-block;margin-right:12px}
+}

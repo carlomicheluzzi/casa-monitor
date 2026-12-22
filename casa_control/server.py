@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 
 from aiohttp import web
 from . import VERSION
-from .model import Home, ROOT, DEFAULTS, validate_settings, validate_standby_schedule, write_json
+from .model import Home, ROOT, DEFAULTS, ROOMS, validate_comfort, validate_settings, validate_standby_schedule, write_json
 from .adapters import Providers, bounded_json
 from .morning_boilers import MorningBoilers
 from .tado_actions import TadoActions, TadoError
@@ -177,10 +177,15 @@ async def room_settings(request):
     home = request.app[HOME]
     rid = request.match_info['rid']
     value = await payload(request)
-    if rid not in {r['id'] for r in home.snapshot()['room_options']} or not isinstance(value, dict) or set(value) != {'zone'} or value['zone'] not in (None, 1, 2) or isinstance(value['zone'], bool):
+    if rid not in {r[0] for r in ROOMS} or not isinstance(value, dict):
+        raise ValueError('Stanza non valida')
+    if set(value) == {'comfort'}:
+        validate_comfort(value['comfort'])
+    elif set(value) != {'zone'} or value['zone'] not in (None, 1, 2) or isinstance(value['zone'], bool):
         raise ValueError('Zona non valida')
-    home.room_overrides[rid] = value
-    write_json(home.data/'rooms.json', home.room_overrides)
+    updated = {**home.room_overrides, rid: {**home.room_overrides.get(rid, {}), **value}}
+    write_json(home.data/'rooms.json', updated)
+    home.room_overrides = updated
     return web.json_response({'ok': True})
 
 
