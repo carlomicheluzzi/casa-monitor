@@ -14,6 +14,7 @@ public:
     EnergyRequest takeRequest();
     void error(const std::string &message);
     void closeOverlay();
+    bool overlayVisible()const{return detail||!lv_obj_has_flag(configuration,LV_OBJ_FLAG_HIDDEN);}
     lv_obj_t *demoButton=nullptr,*realButton=nullptr,*muteButton=nullptr,*settingsButton=nullptr;
     lv_obj_t *detailInfoButton=nullptr;
     std::array<lv_obj_t *,4> tiles{},powers{};

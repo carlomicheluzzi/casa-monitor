@@ -4,6 +4,12 @@ Firmware Arduino per **Waveshare ESP32-S3-Touch-LCD-4.3C**, 800×480, GT911, 16 
 
 Il firmware implementa **monitor Shelly, display, touch, audio e configurazione Wi-Fi**. Dopo il trasferimento iniziale delle credenziali via USB funziona autonomamente, senza server Python o Mac acceso. I sorgenti e i binari compilati non contengono la chiave Shelly o la password Wi-Fi del proprietario; queste vengono salvate separatamente nella NVS del dispositivo.
 
+## Versione 1.1.13
+
+Dopo 60 secondi di inattività il monitor torna alla home con i consumi reali, anche dai dettagli delle zone e dalla simulazione. Ogni tocco o scorrimento fa ripartire il minuto. Le modifiche non salvate vengono annullate.
+
+La prima configurazione Wi-Fi resta aperta. Durante gli aggiornamenti e le operazioni di ricerca o connessione nella schermata Wi-Fi, il conteggio riparte al termine dell’operazione. Al ritorno alla home inizia il normale intervallo di standby.
+
 ## Versione 1.1.12
 
 La simulazione si avvia da **Impostazioni → Simulazione**. Durante la prova compare **Dati reali** per uscire subito. Dopo l’aggiornamento OTA, il monitor attende 60 secondi e controlla che il ciclo principale e la grafica siano attivi prima di confermare l’avvio. Il controllo USB mostra `boot_verified` a falso durante l’attesa. La ricerca di nuovi Shelly viene rimandata durante l’installazione per dare priorità alle letture dei dispositivi già noti.

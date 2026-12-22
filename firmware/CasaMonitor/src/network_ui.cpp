@@ -1,4 +1,5 @@
 #include "network_ui.h"
+#include "device_ui.h"
 #include <cstdio>
 #include <cstring>
 
@@ -199,7 +200,25 @@ void NetworkUi::handle(lv_event_t *e) {
     } else { showHome(); }
 }
 
+bool NetworkUi::returnIfIdle(DeviceUi &device,bool &demo,bool updating) {
+    if(homeVisible()&&!device.visible()&&!demo)return false;
+    auto *display=lv_disp_get_default();
+    // Standby is deliberately inhibited on secondary pages. LVGL records
+    // touches separately from that clock and from automatic meter refreshes.
+    if(updating||(networkVisible()&&(!configured||busy||scanning))){
+        lv_disp_trig_activity(display);
+        return false;
+    }
+    if(lv_disp_get_inactive_time(display)<60000)return false;
+    device.close();
+    demo=false;
+    showHome();
+    return true;
+}
+
 void NetworkUi::showHome() {
+    if(energy.overlayVisible())energy.closeOverlay();
+    if(lv_dropdown_is_open(addressMode))lv_dropdown_close(addressMode);
     keyboardVisible(false); page=0;
     visible(home,true); visible(settings,false); visible(network,false);
     lv_textarea_set_text(password,"");
@@ -212,6 +231,8 @@ void NetworkUi::showSettings() {
 void NetworkUi::showNetwork() {
     if(page==2) return; // Never overwrite a form being edited when retrying.
     page=2;
+    // A connection failure can open this form without a preceding touch.
+    lv_disp_trig_activity(lv_disp_get_default());
     energy.closeOverlay();
     visible(home,false); visible(settings,false); visible(network,true);
     fill();

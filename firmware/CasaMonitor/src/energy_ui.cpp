@@ -255,6 +255,9 @@ void EnergyUi::keyboardVisible(bool on,lv_obj_t *field) {
     else lv_keyboard_set_textarea(keyboard,nullptr);
 }
 void EnergyUi::closeOverlay(){
+    // LVGL puts the dropdown lists on the screen, outside their parent panel.
+    for(auto *o:mappings)if(lv_dropdown_is_open(o))lv_dropdown_close(o);
+    for(auto *o:zones)if(lv_dropdown_is_open(o))lv_dropdown_close(o);
     if(detail){lv_obj_del(detail);detail=nullptr;detailInfoDialog=nullptr;detailInfoButton=nullptr;}
     show(configuration,false);keyboardVisible(false);detailIndex=-1;
 }

@@ -65,7 +65,11 @@ int main(int argc,char **argv) {
     lv_disp_drv_init(&driver); driver.hor_res=800; driver.ver_res=480;
     driver.flush_cb=flush; driver.draw_buf=&drawBuffer; lv_disp_drv_register(&driver);
     FakeWifi io; WifiModel model(io); NetworkUi ui;
+    DeviceUi device;
+    bool demo=false;
     model.start(0); ui.init(); ui.update(model);
+    lv_tick_inc(61000);
+    CHECK(!ui.returnIfIdle(device,demo,false)); // Initial network setup must remain available.
     CHECK(ui.networkVisible()); CHECK(lv_textarea_get_password_mode(ui.password));
     CHECK(std::string(lv_textarea_get_text(ui.password)).empty());
     layout(); fitsScreen(ui.saveButton); fitsScreen(ui.scanButton);
@@ -264,7 +268,7 @@ int main(int argc,char **argv) {
     fitsScreen(findText(automation,"Boiler Gloria"));
     render(out+"/energy-boiler-automation.ppm");
     ui.energy.closeOverlay();ui.showNetwork();CHECK(ui.networkVisible());
-    DeviceUi device;DeviceOptions opt;opt.devices.push_back({"aabbccddeeff","192.168.1.8","admin","retained-secret",4});UpdateView update;
+    DeviceOptions opt;opt.devices.push_back({"aabbccddeeff","192.168.1.8","admin","retained-secret",4});UpdateView update;
     device.init(ui.settingsPanel());device.update(opt,{{opt.devices[0],"Shelly 1PM Gen4","Locale collegato"}},update);
     ui.showSettings();layout();fitsScreen(device.displayButton);fitsScreen(device.updateButton);render(out+"/device-settings.ppm");
     device.deferOpen=true;click(device.displayButton);CHECK(!device.visible());CHECK(device.takeRequest().action==DeviceAction::OpenDisplay);device.open(1);device.deferOpen=false;CHECK(device.visible());layout();fitsScreen(device.saveButton);render(out+"/display-standby.ppm");
@@ -312,6 +316,47 @@ int main(int argc,char **argv) {
     click(device.updateButton);layout();CHECK(lv_obj_has_state(device.installButton,LV_STATE_DISABLED));render(out+"/device-updates.ppm");
     update.available=true;update.version="1.2.0";update.status="Aggiornamento disponibile: 1.2.0";update.notes="Miglioramenti al monitor";device.update(opt,{},update);CHECK(!lv_obj_has_state(device.installButton,LV_STATE_DISABLED));click(device.installButton);CHECK(device.takeRequest().action==DeviceAction::Install);
     update.busy=true;device.update(opt,{},update);CHECK(lv_obj_has_state(device.installButton,LV_STATE_DISABLED));CHECK(lv_obj_has_state(device.saveButton,LV_STATE_DISABLED));device.close();
+    // A real finger down/drag updates the display's LVGL activity timestamp.
+    auto activity=[](){lv_disp_trig_activity(lv_disp_get_default());};
+    auto expire=[&](){lv_tick_inc(60000);CHECK(ui.returnIfIdle(device,demo,false));CHECK(ui.homeVisible()&&!device.visible()&&!demo);};
+    ui.showHome();lv_tick_inc(90000);CHECK(!ui.returnIfIdle(device,demo,false));
+    click(ui.settingsButton);activity();lv_tick_inc(59000);CHECK(!ui.returnIfIdle(device,demo,false));
+    activity();lv_tick_inc(59999);CHECK(!ui.returnIfIdle(device,demo,false));
+    lv_tick_inc(1);CHECK(ui.returnIfIdle(device,demo,false));CHECK(ui.homeVisible());
+    CHECK(!ui.returnIfIdle(device,demo,false));
+
+    for(auto *tile:ui.energy.tiles){
+        activity();click(tile);CHECK(!ui.homeVisible());
+        click(ui.energy.detailInfoButton);
+        lv_tick_inc(30000);ui.energy.update(localEnergy,false,0,true,catalog);
+        lv_tick_inc(30000);CHECK(ui.returnIfIdle(device,demo,false));
+        CHECK(ui.homeVisible()&&!ui.energy.detailInfoButton);
+    }
+
+    update.busy=false;device.update(opt,{},update);
+    for(auto *button:{device.audioButton,device.displayButton,device.lanButton,device.updateButton}){
+        activity();ui.showSettings();click(button);CHECK(device.visible());
+        if(button==device.displayButton){click(device.timeout);lv_textarea_set_text(device.timeout,"321");}
+        if(button==device.lanButton)lv_dropdown_open(device.deviceList);
+        if(button==device.updateButton){
+            lv_tick_inc(61000);CHECK(!ui.returnIfIdle(device,demo,true));
+            CHECK(device.visible());CHECK(!ui.returnIfIdle(device,demo,false));
+        }
+        expire();CHECK(device.takeRequest().action==DeviceAction::None);
+    }
+    activity();ui.showSettings();click(ui.energy.settingsButton);
+    auto *tabs=findWidget(lv_scr_act(),lv_tabview_class);CHECK(tabs);
+    lv_tabview_set_act(tabs,1,LV_ANIM_OFF);layout();
+    auto *dropdown=findWidget(lv_obj_get_child(lv_tabview_get_content(tabs),1),lv_dropdown_class);
+    CHECK(dropdown);lv_dropdown_open(dropdown);expire();CHECK(!lv_dropdown_is_open(dropdown));
+    CHECK(ui.energy.takeRequest().action==EnergyAction::None);
+    activity();ui.showNetwork();click(ui.password);lv_textarea_set_text(ui.password,"unsaved");
+    lv_dropdown_open(ui.addressMode);expire();CHECK(!lv_dropdown_is_open(ui.addressMode));
+    CHECK(!visible(ui.keyboard)&&std::string(lv_textarea_get_text(ui.password)).empty());
+    CHECK(ui.takeRequest().action==UiAction::None);
+    demo=true;activity();ui.energy.update(energy,true,0,true,catalog);expire();
+    ui.energy.update(localEnergy,demo,0,true,catalog);CHECK(!visible(ui.energy.realButton));
+    std::cout<<"PASS LVGL idle return: touch reset, meter refresh, overlays, unsaved edits, OTA, simulation and first setup\n";
     std::cout<<"PASS LVGL device: standby validation, local credentials, new-device isolation, keyboard and OTA actions\n";
     std::cout<<"PASS LVGL monitor: four tiles, detail, separate simulation, alarm, mute, sound-test action and monitor settings\n";
 }

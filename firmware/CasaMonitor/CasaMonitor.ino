@@ -143,8 +143,10 @@ void loop() {
         deviceScreen.updateAudio(audio.volume(),audio.available());
         if(screen.networkVisible()){if(deviceScreen.visible())deviceScreen.close();pendingDevicePage=0;}
         if(pendingDevicePage&&!updateView.busy&&cloud.paused()){deviceScreen.update(options,localDevices,updateView);deviceScreen.open(pendingDevicePage);pendingDevicePage=0;}
+        const bool returned=screen.returnIfIdle(deviceScreen,demo,updateView.busy||pendingDevicePage!=0);
+        if(returned){scenario=0;lastDemo=0;}
         cloud.pause(deviceScreen.visible()||pendingDevicePage!=0);
-        if(uint32_t(millis()-lastDisplay)>=500||energyCommand.action!=casa::EnergyAction::None) {
+        if(returned||uint32_t(millis()-lastDisplay)>=500||energyCommand.action!=casa::EnergyAction::None) {
             screen.energy.update(demo?simulation:cloud.live,demo,scenario,audio.available(),cloud.catalog);
             screen.energy.updateBoilers(demo?casa::BoilerHolds{}:boilerHolds,millis());
             deviceScreen.update(options,localDevices,updateView);
@@ -155,7 +157,7 @@ void loop() {
             else screen.energy.closeOverlay();
         }
         if(!deviceResult.empty())deviceScreen.result(deviceResult);
-        casa::tickDisplay((demo?simulation:cloud.live).alarm,!cloud.live.complete,!screen.homeVisible()||deviceScreen.visible()||pendingDevicePage!=0||updateView.busy,updates.maintenance());
+        casa::tickDisplay((demo?simulation:cloud.live).alarm,!cloud.live.complete,demo||!screen.homeVisible()||deviceScreen.visible()||pendingDevicePage!=0||updateView.busy,updates.maintenance());
         if(pendingScan) { screen.scanResults(found,scanError); pendingScan=false; }
         if(!pendingError.empty()) { screen.error(pendingError); pendingError.clear(); }
         lvgl_port_unlock();
