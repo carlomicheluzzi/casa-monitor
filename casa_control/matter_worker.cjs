@@ -8,7 +8,7 @@ const standalonePackage = path.join(root, '.local/casa-control/matter/package.js
 const dependencyRoot = process.env.CASA_MATTER_PACKAGE || (fs.existsSync(standalonePackage) ? standalonePackage : path.join(root, '.local/tado-tools/package.json'));
 const deps = createRequire(dependencyRoot);
 const {Environment, Logger, LogLevel} = deps('@matter/main');
-const {BasicInformationCluster, ThermostatCluster, RelativeHumidityMeasurementCluster} = deps('@matter/main/clusters');
+const {PowerSourceCluster, BasicInformationCluster, ThermostatCluster, RelativeHumidityMeasurementCluster} = deps('@matter/main/clusters');
 const {CommissioningController} = deps('@project-chip/matter.js');
 process.umask(0o077);
 Logger.defaultLogLevel = LogLevel.FATAL;
@@ -47,7 +47,33 @@ async function prepare(id) {
   verified.set(id,{node,thermostat,serial});
   return verified.get(id);
 }
-async function reading(id) {
+// Read only supported power attributes. A failed battery read never invalidates temperature.
+const batteryCache = new Map();
+async function valveBatteryReading(id,node) {
+  if(!labels[id]?.serial_number?.startsWith('VA'))return {};
+  const cached=batteryCache.get(id);
+  if(cached && Date.now()<cached.until)return cached.state;
+  const state={battery_level:null,battery_percent:null};
+  let power;
+  try { power=node.getRootClusterClient(PowerSourceCluster); } catch { return state; }
+  try {
+    if(power?.isAttributeSupportedByName('batChargeLevel')){
+      const raw=await get(power,'BatChargeLevel');
+      if(Number.isInteger(raw))state.battery_level=['ok','warning','critical'][raw]??null;
+    }
+  } catch {}
+  try {
+    if(power?.isAttributeSupportedByName('batPercentRemaining')){
+      const raw=await get(power,'BatPercentRemaining');
+      if(Number.isInteger(raw)&&raw>=0&&raw<=200)state.battery_percent=raw/2;
+    }
+  } catch {}
+  if(state.battery_level!==null||state.battery_percent!==null){
+    batteryCache.set(id,{state,until:Date.now()+15*60*1000});
+  }
+  return state;
+}
+async function reading(id,refreshBattery=false) {
   const {node,thermostat}=await prepare(id);
   const temperature=await get(thermostat,'LocalTemperature');
   const target=await get(thermostat,'OccupiedHeatingSetpoint');
@@ -57,13 +83,15 @@ async function reading(id) {
   if(typeof temperature!=='number') throw Error('Temperatura non disponibile');
   const state={temperature_c:temperature/100, setpoint_c:typeof target==='number'?target/100:null,
     mode:mode===0?'off':mode===4?'heat':'other', humidity_percent:typeof humidity==='number'?humidity/100:null};
+  if(refreshBattery)Object.assign(state,await valveBatteryReading(id,node));
+  else if(batteryCache.get(id)?.until>Date.now())Object.assign(state,batteryCache.get(id).state);
   emit({type:'reading',node_id:id,state});
   return state;
 }
 async function poll(id) {
   while(!closing) {
-    try { await exclusive(id,()=>reading(id)); }
-    catch { emit({type:'offline',node_id:id}); }
+    try { await exclusive(id,()=>reading(id,true)); }
+    catch { batteryCache.delete(id); emit({type:'offline',node_id:id}); }
     await sleep(60000);
   }
 }

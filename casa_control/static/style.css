@@ -515,3 +515,27 @@ body[data-view=energy] .history-summary .number{font-size:30px;margin:5px 0}
   .room-lights-grid:has(.plug-clock){gap:10px 14px}
   .room-lights-grid:has(.plug-clock) .device-row{min-height:76px;padding-block:12px}
 }
+
+:is(.top-tools,.compact-top-actions) .battery-alert,.battery-row{color:var(--amber)}
+:is(.top-tools,.compact-top-actions) .battery-alert.critical,.battery-row.critical{color:var(--red)}
+:is(.top-tools,.compact-top-actions) .battery-alert{position:relative;border-color:currentColor}
+.battery-alert b{position:absolute;right:-6px;top:-6px;border-radius:20px;min-width:21px;padding:3px;background:var(--amber);color:#141b23;font-size:12px}
+.battery-alert.critical b{background:var(--red)}
+.battery-row{display:flex;align-items:center;gap:18px;border-top:1px solid var(--line);padding:19px 2px}
+.battery-row svg.icon{width:30px;height:30px;flex-shrink:0}
+.battery-row strong{display:block;color:var(--text);font-size:19px}
+.battery-row small{display:block;margin-top:5px;font-size:14px;overflow-wrap:anywhere}
+.battery-row b{margin-left:auto;font-size:16px}
+
+.valve-battery{display:flex;align-items:center;gap:6px;margin-right:auto;font-size:13px;font-weight:550;min-width:0}
+.valve-battery svg.icon{width:21px;height:21px;flex-shrink:0}
+.valve-battery:not(.amber,.red,.green){color:var(--muted)}
+.climate-overview .climate-card .section-heading h3{margin-top:4px}
+.climate-overview .climate-card .circuit-row{margin-top:0}
+.climate-overview .climate-card .form-actions{margin-top:3px}
+.climate-overview .climate-card .form-actions>.btn{flex:none}
+.room-climate-grid .valve-battery{width:100%}
+@media(min-width:1001px) and (min-height:730px){
+  .climate-overview{min-height:calc(100dvh - 96px);grid-template-rows:repeat(3,minmax(min-content,1fr))}
+  .climate-overview .climate-card{display:flex;flex-direction:column;justify-content:space-between}
+}

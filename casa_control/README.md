@@ -1,5 +1,11 @@
 # Casa Control · pannello casa da 10 pollici
 
+**0.7.26 · Batterie delle valvole tado°**
+
+In **Clima** ogni valvola riporta stanza, ultime quattro cifre del seriale e stato della batteria. Il pannello aggiorna la lettura Matter ogni 15 minuti circa. Mostra **Normale**, **Bassa** o **Critica** e aggiunge la percentuale solo se il dispositivo la trasmette. **N/D** indica una lettura assente o una valvola offline.
+
+In home e in Clima tocca la batteria in alto a destra per vedere le valvole da ricaricare, a partire da quelle critiche. L’avviso è arancione per la carica bassa e rosso se almeno una valvola è in stato critico. Se è disponibile una percentuale, anche un valore sotto il 10% attiva l’avviso di carica bassa.
+
 **0.7.25 · Orari delle prese**
 
 In **Soggiorno → Luci e prese → Orari** puoi modificare accensione e spegnimento giornalieri delle Shelly Plug M Gen3. Un orario di spegnimento precedente a quello di accensione si riferisce al mattino successivo. Togli la spunta a **Programmazione attiva** e salva per sospendere gli orari senza cancellarli. Lo stato del relè resta invariato al salvataggio.

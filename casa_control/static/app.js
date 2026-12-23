@@ -377,6 +377,8 @@ const paths={home:'M3 10 12 3l9 7M5 9v11h5v-6h4v6h5V9',grid:'M3 3h7v7H3zM14 3h7v
  expand:'M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5',close:'m6 6 12 12M6 18 18 6',
  plug:'M7 3v5m10-5v5M5 8h14v4a7 7 0 0 1-14 0zm7 11v3',blind:'M4 3h16v18H4zm0 5h16M4 13h16M4 18h16',
  clock:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 6v6l4 2',
+ battery:'M3 6h15a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1M22 10v4M6 10v4',
+ batteryOk:'M3 6h15a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1M22 10v4M7 12l2.5 2.5 5-5',
  wifi:'M3 8a15 15 0 0 1 18 0M6 12a10 10 0 0 1 12 0m-9 4a5 5 0 0 1 6 0m-3 4h.01',
  info:'M12 11v6m0-10h.01M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0',
  warning:'M10.3 4.3 3 17.7A1.5 1.5 0 0 0 4.3 20h15.4a1.5 1.5 0 0 0 1.3-2.3L13.7 4.3a2 2 0 0 0-3.4 0ZM12 9v4m0 3h.01',
@@ -504,6 +506,39 @@ function visibleEnergyOverload(){
   if(status==='alarm')return last;
   const clearedAt=last?.cleared_at;
   return Number.isFinite(clearedAt)&&Date.now()<clearedAt*1000+overloadReviewMs?last:null;
+}
+function isValve(d){return d.brand==='Tado'&&d.kind==='thermostat';}
+function valveBattery(d){
+  if(!isValve(d))return null;
+  const {battery_level:level,battery_percent:p}=d.available?d.state:{};
+  const percent=Number.isFinite(p)&&p>=0&&p<=100?p:null;
+  const critical=level==='critical';
+  const low=critical||level==='warning'||(percent!==null&&percent<10);
+  if(!low&&level!=='ok'&&percent===null)return null;
+  const label=critical?'Critica':low?'Bassa':'Normale';
+  return {low,critical,label:percent===null?label:label+' · '+fmt(percent,percent%1?1:0)+'%'};
+}
+function lowBatteries(){
+  return S.devices.filter(d=>valveBattery(d)?.low).sort((a,b)=>
+    Number(valveBattery(b).critical)-Number(valveBattery(a).critical)||roomName(a.room).localeCompare(roomName(b.room),'it'));
+}
+function batteryButton(){
+  const low=lowBatteries();
+  if(!low.length)return '';
+  const count=low.length===1?'1 valvola da ricaricare':low.length+' valvole da ricaricare';
+  return `<button type="button" class="icon-button battery-alert ${valveBattery(low[0]).critical?'critical':''}" aria-label="${count}" aria-haspopup="dialog" data-action="battery-alert">${icon('battery')}<b>${low.length}</b></button>`;
+}
+function batteryDetails(){
+  const low=lowBatteries();
+  const unknown=S.devices.filter(d=>isValve(d)&&!valveBattery(d)).length;
+  return (low.length?low.map(d=>{
+    const b=valveBattery(d);
+    const name=d.name&&d.name!=='Testa termostatica'?d.name:'Valvola';
+    return `<div class="battery-row ${b.critical?'critical':''}">${icon('battery')}
+      <div><strong>${esc(roomName(d.room))}</strong><small>${esc(name)} · …${esc(d.serial.slice(-4))}</small></div>
+      <b>${b.label}</b></div>`;
+  }).join(''):'<p>Nessun avviso di batteria sulle valvole raggiungibili.</p>')+
+  (unknown?`<p class="dialog-note">Stato batteria non disponibile per ${unknown} ${unknown===1?'valvola':'valvole'}.</p>`:'');
 }
 function energyAlertButton(){
   const active=S.energy.status==='alarm';
@@ -674,17 +709,23 @@ async function savePlugSchedule(f){
   }
 }
 function lightRow(d){const online=d.available,on=online&&d.state.on;return `<article class="device-row ${on?'is-on':''}"><span class="device-symbol">${icon(d.kind==='socket'?'plug':'bulb')}</span><div class="device-info"><h3>${esc(d.name)}</h3><p>${d.brand} · ${online?(on?'Accesa':'Spenta'):esc(age(d))}${d.kind==='dimmer'&&online&&on?` · ${d.state.brightness_percent}%`:''}</p></div><div class="device-control">${scheduleButton(d)}${d.kind==='dimmer'?`<button class="compact-button" data-detail="${d.id}" aria-label="Regola luminosità ${esc(d.name)}" ${!online?'disabled':''}>${d.state.brightness_percent??'—'}%</button>`:''}${!online&&d.controllable?`<button class="compact-button" data-explicit-on="${d.id}" data-value="true" ${busy.has(d.id)?'disabled':''}>Accendi</button><button class="compact-button" data-explicit-on="${d.id}" data-value="false" ${busy.has(d.id)?'disabled':''}>Spegni</button>`:`<span class="toggle-wrap"><button class="toggle" role="switch" aria-checked="${!!on}" aria-label="${on?'Spegni':'Accendi'} ${esc(d.name)}" data-toggle="${d.id}" ${!d.controllable||busy.has(d.id)?'disabled':''}></button></span>`}<button class="text-button" data-info="${d.id}" aria-label="Informazioni ${esc(d.name)}">${icon('info')}</button></div></article>`;}
+function batteryStatus(d){
+  const b=valveBattery(d);
+  const label=b?.label||'N/D';
+  const tone=!b?'':b.critical?'red':b.low?'amber':'green';
+  return `<span class="valve-battery ${tone}" aria-label="Batteria ${b?label:'non disponibile'}">${b?icon(b.low?'battery':'batteryOk'):''}<span>${b?label:'Batteria N/D'}</span></span>`;
+}
 function climateCard(d){
   const state=d.available?d.state:{};
   const serial=esc(d.serial.slice(-4));
   return `<article class="panel climate-card">
     <div class="section-heading"><div><p class="brand-label">${esc(roomName(d.room))}</p>
-      <h3>${d.kind==='sensor'?'Sensore ambiente':'Testa termostatica'}</h3></div>${badge(d)}</div>
+      <h3>${isValve(d)?`Valvola · …${serial}`:d.kind==='sensor'?'Sensore ambiente':'Testa termostatica'}</h3></div>${badge(d)}</div>
     <div class="climate-main"><span class="number">${num(state.temperature_c,'°',1)}</span>
       <div class="humidity">${fmt(state.humidity_percent,0)}${Number.isFinite(state.humidity_percent)?'%':''}<small>Umidità</small></div></div>
     <div class="circuit-row"><span>${state.mode==='off'?'Riscaldamento spento':'Temperatura impostata'}</span>
       <strong>${Number.isFinite(state.setpoint_c)?fmt(state.setpoint_c)+'°':'—'}</strong></div>
-    <div class="form-actions"><span class="serial">…${serial}</span>
+    <div class="form-actions">${isValve(d)?batteryStatus(d):`<span class="serial">…${serial}</span>`}
       <button class="btn" data-detail="${d.id}" ${d.available?'':'disabled'}>${icon('temp')}Regola</button>
       <button class="btn quiet" data-info="${d.id}" aria-label="Informazioni termostato …${serial}">${icon('info')}</button></div>
   </article>`;
@@ -706,6 +747,8 @@ return `${header(r.name,`${r.zone?'Zona '+r.zone:'Zona elettrica da associare'} 
 }
 function climateView(){
   const devices=S.devices.filter(d=>['sensor','thermostat'].includes(d.kind));
+  const order=S.rooms.map(r=>r.id);
+  devices.sort((a,b)=>order.indexOf(a.room)-order.indexOf(b.room));
   return `<div class="climate-overview">${devices.map(d=>climateCard(d)).join('')}</div>`;
 }
 function chart(){const h=S.history;if(h.length<2)return '<div class="chart"><div class="chart-empty">Raccolta dei primi campioni in corso.<br>Qui vedrai solo letture reali dei misuratori.</div></div>';const end=S.at,start=Math.max(end-1800,h[0][0]),span=Math.max(60,end-start),max=Math.max(500,...h.map(x=>x[1]))*1.1;let lines=[],line=[];for(let i=0;i<h.length;i++){const [at,w]=h[i];if(i&&at-h[i-1][0]>20){if(line.length)lines.push(line);line=[];}line.push(`${((at-start)/span*900).toFixed(1)},${(135-w/max*125).toFixed(1)}`);}if(line.length)lines.push(line);return `<div class="chart"><svg viewBox="0 0 900 155" preserveAspectRatio="none" role="img" aria-label="Potenza di casa, campioni reali degli ultimi trenta minuti"><path d="M0 10H900M0 73H900M0 135H900" stroke="#303a44" stroke-width="1" stroke-dasharray="3 6"/>${lines.map(l=>`<polyline points="${l.join(' ')}" fill="none" stroke="#69b5ff" stroke-width="2.5" vector-effect="non-scaling-stroke"/>`).join('')}</svg></div><div class="chart-labels"><span>${new Date(h[0][0]*1000).toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})}</span><span>Scala 0–${watt(max)}</span><span>Adesso</span></div>`;}
@@ -812,7 +855,7 @@ return `<h2>Software e aggiornamenti</h2><p>Casa Control è un progetto distinto
 function settingsView(){return `${header('Impostazioni','Il pannello, i collegamenti e le preferenze di casa.')}<div class="settings-layout"><nav class="settings-menu" aria-label="Sezioni impostazioni">${settingsTabs.map(([id,ic,label])=>`<button class="settings-tab ${settingsTab===id?'active':''}" data-settings-tab="${id}">${icon(ic)}${label}</button>`).join('')}</nav><section class="settings-body">${settingsContent()}</section></div>`;}
 const overviewTitles={departure:'Prima di uscire',scenes:'Scenari',climate:'Clima di casa',energy:'Energia'};
 function overviewTopbar(){
-  const alert=energyAlertButton();
+  const alert=(route==='climate'?batteryButton():'')+energyAlertButton();
   if(route==='energy')return `<h1>${overviewTitles.energy}</h1><div class="compact-top-actions">${alert}${energyTabs()}${btn('Soglie','energy-settings','settings')}</div>`;
   const other=route==='departure'?btn('Scenari','scenes','grid'):route==='scenes'?btn('Prima di uscire','departure','door'):'';
   const pending=route==='departure'?S.departure?.unconfirmed?.length:0;
@@ -821,10 +864,12 @@ function overviewTopbar(){
 }
 
 
-function render(force=false){if(!S)return;document.body.dataset.view=route;$('#sidebar').innerHTML=`<button class="brand" data-route="home" aria-label="Casa Control, panoramica">${icon('home')}</button>${nav.map(([id,ic,label])=>`<button class="nav-button ${route===id||route==='room'&&id==='rooms'||route==='appliances'&&id==='devices'?'active':''} ${id==='settings'?'nav-bottom':''}" data-route="${id}" ${route===id?'aria-current="page"':''}>${icon(ic)}<span>${label}</span></button>`).join('')}<span class="sidebar-version">v${S.version}</span>`;const ready=Object.values(S.providers).filter(p=>p.status==='online').length;const alertFocused=document.activeElement?.id==='energy-alert-button';$('#topbar').innerHTML=overviewTitles[route]?overviewTopbar():`<div class="identity"><strong>${esc(S.settings.panel_name)}</strong><span>Il controllo di casa</span></div><div class="top-tools">${route==='home'?energyAlertButton():''}<span class="connection ${ready<4?'waiting':''}"><span class="dot"></span>${ready===4?'Casa connessa':`${ready}/4 collegamenti locali`}</span><time class="clock">${new Date().toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})}</time><button class="icon-button" data-action="sleep" aria-label="Metti il pannello in standby">${icon('moon')}</button><button class="icon-button fullscreen-button" data-action="fullscreen" aria-label="Schermo intero">${icon('expand')}</button></div>`;if(alertFocused)($('#energy-alert-button')||$('#main')).focus({preventScroll:true});
+function render(force=false){if(!S)return;document.body.dataset.view=route;$('#sidebar').innerHTML=`<button class="brand" data-route="home" aria-label="Casa Control, panoramica">${icon('home')}</button>${nav.map(([id,ic,label])=>`<button class="nav-button ${route===id||route==='room'&&id==='rooms'||route==='appliances'&&id==='devices'?'active':''} ${id==='settings'?'nav-bottom':''}" data-route="${id}" ${route===id?'aria-current="page"':''}>${icon(ic)}<span>${label}</span></button>`).join('')}<span class="sidebar-version">v${S.version}</span>`;const ready=Object.values(S.providers).filter(p=>p.status==='online').length;const alertFocused=document.activeElement?.id==='energy-alert-button';const batteryFocused=document.activeElement?.dataset.action==='battery-alert';$('#topbar').innerHTML=overviewTitles[route]?overviewTopbar():`<div class="identity"><strong>${esc(S.settings.panel_name)}</strong><span>Il controllo di casa</span></div><div class="top-tools">${route==='home'?batteryButton()+energyAlertButton():''}<span class="connection ${ready<4?'waiting':''}"><span class="dot"></span>${ready===4?'Casa connessa':`${ready}/4 collegamenti locali`}</span><time class="clock">${new Date().toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})}</time><button class="icon-button" data-action="sleep" aria-label="Metti il pannello in standby">${icon('moon')}</button><button class="icon-button fullscreen-button" data-action="fullscreen" aria-label="Schermo intero">${icon('expand')}</button></div>`;if(batteryFocused)($('[data-action=battery-alert]')||$('#main')).focus({preventScroll:true});if(alertFocused)($('#energy-alert-button')||$('#main')).focus({preventScroll:true});
 const announcement=$('#energy-alert-announcement');
 const alertMessage=(route==='home'||overviewTitles[route])&&S.energy.status==='alarm'?'Allarme potenza attivo. Apri Avvisi energia per i dettagli.':'';
 if(announcement.textContent!==alertMessage)announcement.textContent=alertMessage;
+const batteryList=$('#dialog[open] #battery-details');
+if(batteryList)batteryList.innerHTML=batteryDetails();
 const alertDetails=$('#dialog[open] #energy-alert-details');
 if(alertDetails)alertDetails.innerHTML=energyAlertDetails();
 const chart=$('#dialog[open] #comfort-chart');
@@ -840,7 +885,7 @@ function navigate(next,room){if(room){roomId=room;roomTab='lights';route='room';
 async function poll(){if(fetching)return;fetching=true;try{const r=await fetch('/api/state');if(!r.ok)throw Error();const next=await r.json();if(S&&S.version!==next.version){location.reload();return;}S=next;ambientFailure=false;render();if(sleeping)renderAmbient();if(!networkPromptShown&&route==='home'&&S.network.status==='offline'&&Date.now()-startedAt>15000){networkPromptShown=true;settingsTab='network';navigate('settings');toast('Nessuna rete locale disponibile. Collega il pannello alla rete di casa.');}if(S.energy.status==='alarm'){wake();if(S.settings.audio_enabled&&Date.now()-lastAlarmSound>15000){sound();lastAlarmSound=Date.now();}}}catch{if(!S)$('#main').innerHTML='<div class="empty-state">Servizio locale non disponibile.<br>Il pannello riproverà automaticamente a collegarsi al servizio Casa Control.</div>';else{ambientFailure=true;if(sleeping)renderAmbient();for(const d of S.devices){d.available=false;d.controllable=false;d.error='Servizio locale non raggiungibile';}for(const p of Object.values(S.providers)){p.status='offline';p.message='Servizio locale non raggiungibile';}S.energy.total_w=null;S.energy.complete=false;S.energy.margin_w=null;render();const connection=$('.connection');if(connection)connection.textContent='Servizio locale non raggiungibile';}}finally{fetching=false;}}
 async function send(did,action,value){if(busy.has(did))return false;busy.add(did);try{const r=await api(`devices/${did}/command`,{action,value});toast(r.message);await poll();return true;}catch(e){toast(e.message);return false;}finally{busy.delete(did);render();}}
 function modal(title,subtitle,body){$('#dialog').innerHTML=`<div class="dialog-heading"><h2 id="dialog-title">${esc(title)}</h2><button class="icon-button" data-action="close-dialog" aria-label="Chiudi">${icon('close')}</button></div>${subtitle?`<p class="dialog-subtitle">${esc(subtitle)}</p>`:''}${body}`;if(!$('#dialog').open)$('#dialog').showModal();}
-function deviceInfo(did){const d=S.devices.find(d=>d.id===did);if(!d)return;if(d.kind==='submeter')return modal(d.name,`${d.model} · ${roomName(d.room)}`,submeterFields(d)+`<p class="dialog-note">${esc(age(d))}</p>`);const state=d.kind==='meter'?watt(d.available?d.state.power_w:null):['sensor','thermostat'].includes(d.kind)?`${fmt(d.available?d.state.temperature_c:null)} °C`:d.kind==='blind'?'Posizione non verificata':d.available?(d.state.on?'Accesa':'Spenta'):'Non disponibile';modal(d.name,`${d.brand} · ${d.model}`,`${d.kind==='blind'?shutterCard(d,true):''}<div class="details-grid">${[['Numero di serie',d.serial],['Collegamento',d.brand==='Tado'?'Matter su Thread':d.brand==='BTicino'?'HomeKit in LAN':'API in LAN'],['Stato',state],['Aggiornamento',age(d)]].map(([k,v])=>`<div class="detail-item"><small>${k}</small><strong>${esc(v)}</strong></div>`).join('')}</div>${d.kind!=='meter'?`<form data-form="assignment" data-id="${d.id}"><label class="field">Nome<input name="name" maxlength="60" value="${esc(d.name)}" required></label><label class="field">Stanza<select name="room">${S.room_options.map(r=>`<option value="${r.id}" ${r.id===d.room?'selected':''}>${esc(r.name)}</option>`).join('')}</select></label><div class="form-actions"><button class="btn primary" type="submit">Salva associazione</button></div></form>`:'<p class="dialog-note">Misuratore di zona: i canali restano distinti da quelli degli apparecchi.</p>'}`);}
+function deviceInfo(did){const d=S.devices.find(d=>d.id===did);if(!d)return;if(d.kind==='submeter')return modal(d.name,`${d.model} · ${roomName(d.room)}`,submeterFields(d)+`<p class="dialog-note">${esc(age(d))}</p>`);const state=d.kind==='meter'?watt(d.available?d.state.power_w:null):['sensor','thermostat'].includes(d.kind)?`${fmt(d.available?d.state.temperature_c:null)} °C`:d.kind==='blind'?'Posizione non verificata':d.available?(d.state.on?'Accesa':'Spenta'):'Non disponibile';modal(d.name,`${d.brand} · ${d.model}`,`${d.kind==='blind'?shutterCard(d,true):''}<div class="details-grid">${[['Numero di serie',d.serial],['Collegamento',d.brand==='Tado'?'Matter su Thread':d.brand==='BTicino'?'HomeKit in LAN':'API in LAN'],['Stato',state],['Aggiornamento',age(d)],...(isValve(d)?[['Batteria',valveBattery(d)?.label||'Non disponibile']]:[])].map(([k,v])=>`<div class="detail-item"><small>${k}</small><strong>${esc(v)}</strong></div>`).join('')}</div>${d.kind!=='meter'?`<form data-form="assignment" data-id="${d.id}"><label class="field">Nome<input name="name" maxlength="60" value="${esc(d.name)}" required></label><label class="field">Stanza<select name="room">${S.room_options.map(r=>`<option value="${r.id}" ${r.id===d.room?'selected':''}>${esc(r.name)}</option>`).join('')}</select></label><div class="form-actions"><button class="btn primary" type="submit">Salva associazione</button></div></form>`:'<p class="dialog-note">Misuratore di zona: i canali restano distinti da quelli degli apparecchi.</p>'}`);}
 function detail(did){const d=S.devices.find(d=>d.id===did);if(!d||!d.available)return toast('Attendi una lettura aggiornata.');if(d.kind==='dimmer'){modal(d.name,'Regola la luminosità e conferma per applicarla.',`<form data-form="brightness" data-id="${d.id}"><label class="dim-label" for="brightness">Luminosità <strong id="brightness-value">${d.state.brightness_percent??42}%</strong></label><input id="brightness" type="range" name="brightness" min="1" max="100" value="${d.state.brightness_percent||42}"><p class="dialog-note">${d.state.on?'La luce è accesa.':'La luce è spenta: regolare la luminosità può accenderla.'}</p><div class="form-actions"><button class="btn primary" type="submit">Applica luminosità</button></div></form>`);return;}
 modal(`${roomName(d.room)} · ${d.kind==='sensor'?'sensore ambiente':'testa …'+d.serial.slice(-4)}`,'Tado X · controllo del singolo dispositivo',`<div class="dialog-reading"><div><small>Temperatura misurata</small><span class="number">${num(d.state.temperature_c,'°C')}</span></div><div><small>Umidità</small><strong>${fmt(d.state.humidity_percent,0)}%</strong></div></div><form data-form="setpoint" data-id="${d.id}"><small>Temperatura desiderata</small><div class="setpoint"><button class="stepper" type="button" data-step="-0.5" aria-label="Diminuisci temperatura">−</button><strong class="target-value">${fmt(d.state.setpoint_c??20)}°</strong><button class="stepper" type="button" data-step="0.5" aria-label="Aumenta temperatura">+</button><input name="target" type="hidden" value="${d.state.setpoint_c??20}"></div><button class="btn primary" type="submit" style="width:100%">Imposta temperatura</button></form><div class="setting-row" style="margin-top:18px"><div class="setting-copy"><strong>Riscaldamento ${d.state.mode==='off'?'spento':'attivo'}</strong><small>Il setpoint e l’accensione si regolano separatamente.</small></div><button class="btn" data-mode="${d.id}" data-value="${d.state.mode==='off'?'heat':'off'}">${d.state.mode==='off'?'Attiva':'Spegni'}</button></div><p class="dialog-note">La regolazione è manuale. Le programmazioni e il loro eventuale ripristino si gestiscono nell’app Tado.</p>`);}
 function sleep(){if($('#dialog').open)return;$('#standby').hidden=false;sleeping=true;renderAmbient(true);$('#standby').focus();}
@@ -856,6 +901,7 @@ if(action==='scene-results')return modal('Esito scenario','',`<div id="compact-s
 if(action==='energy-insights')return modal('Avvisi energia','',insightsView());
 if(action==='energy-history-help')return modal('Copertura dello storico','',`<p class="compact-note">${esc(energyReport?.note||'')} Il trattino indica un dato mancante.</p>`);
 if(action==='scenes'||action==='departure'||nav.some(n=>n[0]===action))return navigate(action);
+if(action==='battery-alert')return modal('Valvole da ricaricare','Stato della batteria comunicato dalle valvole tado°.',`<div id="battery-details">${batteryDetails()}</div>`);
 if(action==='energy-alert')return openEnergyAlert();
 if(action==='energy-alert-open-page'){$('#dialog').close();energyMode='live';return navigate('energy');}
 if(action==='close-dialog')return $('#dialog').close();if(action==='sleep')return sleep();if(action==='fullscreen'){try{document.fullscreenElement?await document.exitFullscreen():await document.documentElement.requestFullscreen();}catch{toast('Schermo intero non disponibile in questa finestra.');}return;}if(action==='lights'){deviceFilter='Luci accese';return navigate('devices');}if(action==='energy-settings'){settingsTab='energy';return navigate('settings');}if(action==='sound'){unlockAudio();sound();return toast('Due segnali brevi. Verifica anche il volume e gli altoparlanti del display.');}if(action==='network-open'||action==='update-check'){b.disabled=true;try{const r=await api(action==='network-open'?'network/open':'updates/check',{});if(action==='update-check'){updateMessage=r.message;$('#update-result').textContent=r.message;}else toast(r.message);}catch(e){toast(e.message);}b.disabled=false;}});
@@ -873,6 +919,7 @@ if(f.dataset.form==='comfort'){
 }
 if(f.dataset.form==='bosch-link'){await beginBoschLink(data.client_id.trim());}else if(f.dataset.form==='standby-schedule'){await api('settings/standby',data);delete f.dataset.dirty;toast('Fascia oraria salvata.');await poll();}else if(f.dataset.form==='assignment'){await api(`devices/${f.dataset.id}/assignment`,data);$('#dialog').close();toast('Nome e stanza salvati.');await poll();}else if(f.dataset.form==='insights'){await api('insights/settings',{enabled:data.enabled==='true',ratio:Number(data.ratio),extra_w:Number(data.extra_w),duration_minutes:Number(data.duration_minutes)});$('#dialog').close();toast('Avvisi salvati.');await poll();}else if(['setpoint','brightness'].includes(f.dataset.form)){const action=f.dataset.form;const ok=await send(f.dataset.id,action,Number(data.target??data.brightness));if(ok)$('#dialog').close();}else{const values={};for(const [k,v]of Object.entries(data))values[k]=k==='panel_name'?v:['audio_enabled','standby_enabled'].includes(k)?v==='true':Number(v);await api('settings',values);delete f.dataset.dirty;toast('Impostazioni salvate.');await poll();}}catch(err){toast(err.message);}finally{button.disabled=false;}});
 $('#dialog').addEventListener('close',()=>{
+  if($('#dialog #battery-details'))($('[data-action=battery-alert]')||$('#main')).focus({preventScroll:true});
   if((route==='home'||overviewTitles[route])&&$('#dialog #energy-alert-details'))($('#energy-alert-button')||$('#main')).focus({preventScroll:true});
 });
 $('#dialog').addEventListener('click',e=>{if(e.target===$('#dialog')){const r=$('#dialog').getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)$('#dialog').close();}});
