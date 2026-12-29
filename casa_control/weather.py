@@ -84,6 +84,7 @@ class Weather:
         self.path = data/'weather-cache.json'
         self.data, self.fetched_at, self.failed = None, None, False
         self.task = None
+        self.retry = asyncio.Event()
         cached = read_json(self.path,{})
         try:
             if isinstance(cached,dict) and cached.get('schema')==1 and number(cached['fetched_at']):
@@ -136,7 +137,11 @@ class Weather:
             async with aiohttp.ClientSession(trust_env=False,timeout=aiohttp.ClientTimeout(total=10)) as session:
                 while True:
                     ok = await self.refresh(session)
-                    await asyncio.sleep(1800 if ok else 300)
+                    try:
+                        await asyncio.wait_for(self.retry.wait(), 1800 if ok else 300)
+                        self.retry.clear()
+                    except asyncio.TimeoutError:
+                        pass
         self.task = asyncio.create_task(loop())
 
     async def close(self):

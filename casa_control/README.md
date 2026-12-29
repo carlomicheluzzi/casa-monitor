@@ -1,5 +1,11 @@
 # Casa Control · pannello casa da 10 pollici
 
+**0.7.27 · Rete e riconnessione**
+
+Tocca il simbolo Wi-Fi nella barra superiore oppure **Impostazioni → Rete → Verifica connessione Internet**. Il pannello mostra indirizzo IP, risposta del router, accesso a Internet e numero di dispositivi con letture aggiornate. Se il router ignora il ping puoi comunque avere accesso a Internet.
+
+Se il router si avvia in ritardo, il pannello controlla la rete ogni 15 secondi circa. Senza rete, con Wi-Fi attivo e disconnesso, chiede a NetworkManager di riprovare circa una volta al minuto sul profilo automatico già usato. Al primo avvio, se ci sono più profili già utilizzati e manca quello memorizzato dal pannello, si limita a cercare le reti. Se tutte le letture mancano per un minuto con IP invariato, prova a ristabilire i collegamenti locali senza ripetere i comandi.
+
 **0.7.26 · Batterie delle valvole tado°**
 
 In **Clima** ogni valvola riporta stanza, ultime quattro cifre del seriale e stato della batteria. Il pannello aggiorna la lettura Matter ogni 15 minuti circa. Mostra **Normale**, **Bassa** o **Critica** e aggiunge la percentuale solo se il dispositivo la trasmette. **N/D** indica una lettura assente o una valvola offline.

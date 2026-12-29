@@ -539,3 +539,22 @@ body[data-view=energy] .history-summary .number{font-size:30px;margin:5px 0}
   .climate-overview{min-height:calc(100dvh - 96px);grid-template-rows:repeat(3,minmax(min-content,1fr))}
   .climate-overview .climate-card{display:flex;flex-direction:column;justify-content:space-between}
 }
+
+/* Controllo della rete sul pannello */
+.top-tools .network-link{border:1px solid var(--line);border-radius:11px;padding:0 13px;min-height:44px;background:var(--raised);font-size:14px;gap:9px}
+.network-link .icon,.net-row .icon{width:21px;height:21px}
+.net-heading,.net-actions,.net-row{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.net-heading{margin-bottom:16px}
+.net-heading h2{margin:0 0 5px}
+.net-heading small,.net-row small{color:var(--muted);font-size:14px}
+.net-list{padding:0 22px}
+.net-row{min-height:clamp(64px,9vh,84px)}
+.net-row+.net-row{border-top:1px solid var(--line)}
+.net-row .icon{color:var(--blue)}
+.net-row div{flex:1}
+.net-row strong,.net-row small{display:block}
+.net-row small{margin-top:4px}
+.net-row .pill{font-size:14px}
+.settings-body .net-hint{margin:16px 0;font-size:15px}
+.net-heading .btn,.net-actions .btn{min-height:46px;font-size:14px}
+@media(max-width:850px){.net-heading,.net-actions{flex-wrap:wrap}.top-tools .network-link{font-size:0;gap:0}.net-list{padding:0 12px}.net-row{flex-wrap:wrap;padding:10px 0}.net-row small{font-size:12px}.net-row .pill{font-size:12px}}

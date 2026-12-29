@@ -16,6 +16,7 @@ from . import VERSION
 from .model import Home, ROOT, DEFAULTS, ROOMS, validate_comfort, validate_settings, validate_standby_schedule, write_json
 from .adapters import Providers, bounded_json
 from .plug_schedule import plug_schedule
+from .connectivity import Monitor
 from .morning_boilers import MorningBoilers
 from .tado_actions import TadoActions, TadoError
 from .home_connect import HomeConnectError
@@ -27,6 +28,7 @@ TOKEN = secrets.token_urlsafe(32)
 BRANCH = 'codex/casa-control-10'
 HOME = web.AppKey('home', Home)
 NETWORK = web.AppKey('network', dict)
+MONITOR = web.AppKey('connectivity', Monitor)
 PROVIDERS = web.AppKey('providers', Providers)
 INFLIGHT = web.AppKey('inflight', dict)
 SCENES = web.AppKey('scenes', object)
@@ -85,7 +87,8 @@ async def state(request):
     home = request.app[HOME]
     result = home.snapshot()
     result.update(token=TOKEN, branch=BRANCH)
-    result['network'] = request.app[NETWORK]
+    monitor = request.app[MONITOR]
+    result['network'] = {**request.app[NETWORK], **monitor.result, 'checking': monitor.request.is_set()}
     result['updates'] = update_status(home)
     result['scenes'] = request.app[SCENES].snapshot()
     result['ambient'] = request.app[WEATHER].snapshot()
@@ -223,16 +226,55 @@ async def refresh_network(app):
     app[NETWORK].update(current)
     def signature(value):
         return value.get('status'), value.get('ipv4'), value.get('interface'), value.get('gateway')
-    if previous.get('status') != 'waiting' and signature(previous) != signature(current):
+    changed = signature(previous) != signature(current)
+    if previous.get('status') != 'waiting' and changed:
         providers = app.get(PROVIDERS)
         if providers:
             await providers.network_changed()
+    return changed
+
+
+async def check_network(request):
+    monitor = request.app[MONITOR]
+    monitor.request.set()
+    return web.json_response({'ok': True}, status=202)
+
+
+async def network_tick(app):
+    monitor = app[MONITOR]
+    changed = await refresh_network(app)
+    network = app[NETWORK]
+    if changed:
+        monitor.result = {'internet': 'offline' if network['status']=='offline' else 'waiting'}
+    if (not app[INFLIGHT]['count'] and not app[SCENES].active and not app[SCENES].stopping
+            and not app[FIRMWARE].busy and not app[PROVIDERS].shutters.timers
+            and monitor.needs_reset(app[HOME], network, changed)):
+        await app[PROVIDERS].network_changed()
+    manual = monitor.request.is_set()
+    recovered = await monitor.probe(network, manual, changed)
+    if recovered or ((changed or manual) and monitor.result.get('internet') == 'online'):
+        if app[WEATHER].failed:
+            app[WEATHER].retry.set()
+        if app[APPLIANCES].status in ('offline', 'partial'):
+            app[APPLIANCES].retry.set()
+    if manual:
+        monitor.request.clear()
 
 
 async def network_task(app):
+    monitor = app[MONITOR]
     while True:
-        await refresh_network(app)
-        await asyncio.sleep(15)
+        try:
+            await asyncio.wait_for(network_tick(app), 40)
+        except Exception:
+            # A failed system probe or transport cleanup must not stop future attempts.
+            monitor.result = dict(internet='error', tested_at=time.time())
+            monitor.request.clear()
+            monitor.next_check = 0
+        try:
+            await asyncio.wait_for(monitor.request.wait(), 15)
+        except asyncio.TimeoutError:
+            pass
 
 
 async def network_settings(request):
@@ -383,6 +425,7 @@ def create_app(home=None, live=True):
     app = web.Application(middlewares=[boundary], client_max_size=8192)
     app[HOME] = home or Home()
     app[NETWORK] = {'status': 'waiting', 'platform': platform.system()}
+    app[MONITOR] = Monitor(app[HOME].data)
     app[INFLIGHT] = {'count': 0}
     app[TADO_ACTIONS] = TadoActions(app[HOME])
     from .scenes import Scenes
@@ -403,7 +446,8 @@ def create_app(home=None, live=True):
                     web.post('/api/settings', settings), web.post('/api/settings/standby', standby_schedule),
                     web.post('/api/rooms/{rid}', room_settings),
                     web.post('/api/tado/actions/{action}', tado_action),
-                    web.post('/api/network/open', network_settings), web.post('/api/updates/check', update_check),
+                    web.post('/api/network/open', network_settings), web.post('/api/network/check', check_network),
+                    web.post('/api/updates/check', update_check),
                     web.get('/api/health', health), web.get('/api/update-readiness', update_readiness)])
     app.add_routes([web.get('/api/energy/history',energy_history),web.get('/api/energy/export.csv',energy_csv),
                     web.post('/api/scenes/preview',scene_preview),web.post('/api/scenes/start',scene_start),

@@ -139,6 +139,18 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
         await self.client.close()
         self.tmp.cleanup()
 
+    async def test_network_check_requires_token_and_coalesces_taps(self):
+        from casa_control.server import MONITOR
+        path = '/api/network/check'
+        self.assertEqual((await self.client.post(path, json={})).status, 403)
+        self.assertFalse(self.app[MONITOR].request.is_set())
+        for _ in range(2):
+            res = await self.client.post(path, json={}, headers={'X-Casa-Token': self.token})
+            self.assertEqual(res.status, 202)
+        state = await (await self.client.get('/api/state')).json()
+        self.assertTrue(state['network']['checking'])
+        self.fake.command.assert_not_awaited()
+
     async def test_mutation_requires_token_and_same_origin(self):
         path='/api/devices/light/command'
         data={'action':'on','value':True}

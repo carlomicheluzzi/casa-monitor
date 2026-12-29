@@ -63,6 +63,7 @@ class ApplianceMonitor:
             }
         self.lock = asyncio.Lock()
         self.status = 'waiting'
+        self.retry = asyncio.Event()
         self.last_attempt = 0
         self.retry_after = 0
         self.errors = {}
@@ -237,4 +238,8 @@ class ApplianceMonitor:
                           for r in self.rows.values())
             dishwasher = self.bosch.snapshot()
             bosch_running = dishwasher['fresh'] and dishwasher.get('state') in BOSCH_ACTIVE
-            await asyncio.sleep(90 if running or bosch_running else 300)
+            try:
+                await asyncio.wait_for(self.retry.wait(), 90 if running or bosch_running else 300)
+                self.retry.clear()
+            except asyncio.TimeoutError:
+                pass
